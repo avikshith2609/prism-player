@@ -1,4 +1,7 @@
 ### What's new
+- **Colours stay put when you leave and come back:**
+  - HDR10+ of its own (not made from Dolby Vision) is now told from its first frames (and the release name), and played straight to the screen like Dolby Vision: no upscaling and no picture adjustments, which go through the GPU and lose HDR10+'s scene-by-scene metadata. Before, a video could start in HDR10+ and come back through the GPU after you left the app, in other colours.
+  - The still of the last frame that covers the screen while the video comes back is no longer shown for HDR video: it's an SDR copy, so its colours were off until the video returned. It stays black for that moment instead. SDR video keeps the still, with your picture adjustments in it.
 - **The title's logo instead of plain text when a video loads:** the logo is looked up online, and when the video was quicker, the loading screen showed the title in plain text and was gone before the logo arrived. Now:
   - the loading screen waits up to 1.5 s for the logo before showing the plain title (most logos come well within that),
   - logos, artwork and titles' pages are kept on the device for a month, so a title seen before (the next episode of a show, a film you resume) has its logo at once,

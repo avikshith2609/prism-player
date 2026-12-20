@@ -963,6 +963,11 @@ public class PlayerActivity extends Activity {
                 || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInPictureInPictureMode())) {
             return;
         }
+        // Not of HDR video: the copy is in SDR (tone mapped), so coming back the picture would change
+        // colour twice (the copy, then the video in HDR again); black until the video is back instead
+        if (hdr(player.getVideoFormat())) {
+            return;
+        }
         final View view = playerView.getVideoSurfaceView();
         if (!(view instanceof android.view.SurfaceView) || view.getWidth() <= 0 || view.getHeight() <= 0) {
             return;
@@ -7655,12 +7660,27 @@ public class PlayerActivity extends Activity {
     }
 
     /** Dolby Vision (or HDR10+, whose scene-by-scene metadata the GPU path loses too). */
-    private static boolean dynamicHdr(Format video) {
+    private boolean dynamicHdr(Format video) {
         return MimeTypes.VIDEO_DOLBY_VISION.equals(video.sampleMimeType)
                 || (video.codecs != null && (video.codecs.startsWith("dvh") || video.codecs.startsWith("dva")
                 || video.codecs.startsWith("dav1")))
                 || DoviConvertingExtractorsFactory.isConvertedFormat(video)
-                || DoviConvertingExtractorsFactory.isHdr10PlusFormat(video);
+                || DoviConvertingExtractorsFactory.isHdr10PlusFormat(video)
+                // HDR10+ of its own (not from Dolby Vision): seen in the first frames, or in the name
+                || (MimeTypes.VIDEO_H265.equals(video.sampleMimeType)
+                && (DoviConvertingExtractorsFactory.getLastObservedHdr10Plus() == 1
+                || (hdr10PlusKnown && mPrefs.mediaUri != null && mPrefs.mediaUri.equals(effectsFormatUri))))
+                || releaseNameDynamicHdr();
+    }
+
+    /** This video (effectsFormatUri) was seen to carry HDR10+ metadata. */
+    private boolean hdr10PlusKnown;
+
+    /** The release name says Dolby Vision or HDR10+ (which the file's format may not tell). */
+    private boolean releaseNameDynamicHdr() {
+        final String name = mediaReleaseName != null ? mediaReleaseName : "";
+        return java.util.regex.Pattern.compile("(?i)(^|[^a-z0-9])(dv|dovi|dolby[ .]?vision|hdr10\\+|hdr10plus)([^a-z0-9]|$)")
+                .matcher(name).find();
     }
 
     /**
@@ -7826,6 +7846,12 @@ public class PlayerActivity extends Activity {
         }
         applyFormatAspect(video);
         effectsChecked = true;
+        if (!mPrefs.mediaUri.equals(effectsFormatUri)) {
+            hdr10PlusKnown = false;
+        }
+        if (MimeTypes.VIDEO_H265.equals(video.sampleMimeType) && DoviConvertingExtractorsFactory.getLastObservedHdr10Plus() == 1) {
+            hdr10PlusKnown = true;
+        }
         final boolean known = video.equals(knownVideoFormat());
         effectsFormat = video;
         effectsFormatUri = mPrefs.mediaUri;
