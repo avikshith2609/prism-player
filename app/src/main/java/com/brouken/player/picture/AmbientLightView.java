@@ -419,25 +419,36 @@ public final class AmbientLightView extends FrameLayout {
         // scene, black edges are the scene's, and the light would cover it.
         final boolean bright = brightPicture(frame, left, top, w - right, h - bottom);
         if (top < maxRows || bottom < maxRows) {
-            final int pair = Math.min(top, bottom);
+            // (to a part of a row: the copy is smaller than the screen, and its first row of picture is
+            // partly bar; read as a whole row either way, the light would cover the picture's edge or
+            // leave a dark line)
+            final float topEdge = top < maxRows && top + 2 < h
+                    ? top + barPart(rowMean(frame, top, w), rowMean(frame, top + 2, w)) : top;
+            final float bottomEdge = bottom < maxRows && bottom + 2 < h
+                    ? bottom + barPart(rowMean(frame, h - 1 - bottom, w), rowMean(frame, h - 3 - bottom, w)) : bottom;
+            final float pair = Math.min(topEdge, bottomEdge);
             if (pair < h * MIN_BAR) {
                 settle(TOP, 0f, bright);
                 settle(BOTTOM, 0f, bright);
             } else {
-                final int uneven = Math.round(h * BAR_UNEVEN);
-                settle(TOP, Math.min(top, pair + uneven) / (float) h, bright);
-                settle(BOTTOM, Math.min(bottom, pair + uneven) / (float) h, bright);
+                final float uneven = h * BAR_UNEVEN;
+                settle(TOP, Math.min(topEdge, pair + uneven) / h, bright);
+                settle(BOTTOM, Math.min(bottomEdge, pair + uneven) / h, bright);
             }
         }
         if (left < maxCols || right < maxCols) {
-            final int pair = Math.min(left, right);
+            final float leftEdge = left < maxCols && left + 2 < w
+                    ? left + barPart(columnMean(frame, left, h), columnMean(frame, left + 2, h)) : left;
+            final float rightEdge = right < maxCols && right + 2 < w
+                    ? right + barPart(columnMean(frame, w - 1 - right, h), columnMean(frame, w - 3 - right, h)) : right;
+            final float pair = Math.min(leftEdge, rightEdge);
             if (pair < w * MIN_BAR) {
                 settle(LEFT, 0f, bright);
                 settle(RIGHT, 0f, bright);
             } else {
-                final int uneven = Math.round(w * BAR_UNEVEN);
-                settle(LEFT, Math.min(left, pair + uneven) / (float) w, bright);
-                settle(RIGHT, Math.min(right, pair + uneven) / (float) w, bright);
+                final float uneven = w * BAR_UNEVEN;
+                settle(LEFT, Math.min(leftEdge, pair + uneven) / w, bright);
+                settle(RIGHT, Math.min(rightEdge, pair + uneven) / w, bright);
             }
         }
         barsSeen = true;
@@ -498,6 +509,36 @@ public final class AmbientLightView extends FrameLayout {
             }
         }
         return sum >= 14L * count;
+    }
+
+    /**
+     * How much of the first row (or column) of picture is still bar: from how much darker it is than the
+     * picture just inside it. 0 when the picture is too dark to tell.
+     */
+    private static float barPart(float edge, float inside) {
+        if (inside < 6f) {
+            return 0f;
+        }
+        return Math.max(0f, Math.min(0.95f, 1f - edge / inside));
+    }
+
+    private float rowMean(Bitmap frame, int y, int w) {
+        frame.getPixels(line, 0, w, 0, y, w, 1);
+        return meanLuma(w);
+    }
+
+    private float columnMean(Bitmap frame, int x, int h) {
+        frame.getPixels(line, 0, 1, x, 0, 1, h);
+        return meanLuma(h);
+    }
+
+    private float meanLuma(int count) {
+        long sum = 0;
+        for (int i = 0; i < count; i++) {
+            final int p = line[i];
+            sum += (((p >> 16) & 0xFF) * 2 + ((p >> 8) & 0xFF) * 5 + (p & 0xFF)) >> 3;
+        }
+        return count > 0 ? sum / (float) count : 0f;
     }
 
     private boolean blackRow(Bitmap frame, int y, int w) {
@@ -646,13 +687,12 @@ public final class AmbientLightView extends FrameLayout {
     }
 
     /**
-     * Bars inside the video are read from a smaller copy: the picture's edge is known to a row of it
-     * (the first row with picture may be part bar). The light goes that far over the picture, so no
-     * dark seam shows between them; the light there is the edge's own colour.
+     * Bars inside the video are read to a part of a row of the smaller copy (see barPart), so the light
+     * meets the picture's edge: it goes over it by a pixel only, to close the seam, not over a band of it.
      */
     private void setInsets(float surfaceWidth, float surfaceHeight) {
-        insetX = bar[LEFT] + bar[RIGHT] > 0 && frameWidth > 0 ? Math.max(1f, Math.min(6f, surfaceWidth / frameWidth)) : 1f;
-        insetY = bar[TOP] + bar[BOTTOM] > 0 && frameHeight > 0 ? Math.max(1f, Math.min(6f, surfaceHeight / frameHeight)) : 1f;
+        insetX = 1f;
+        insetY = 1f;
     }
 
     /** The light layer, with the picture cut out of it (after its blur, so none spills onto the picture). */
