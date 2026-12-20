@@ -937,6 +937,12 @@ public class PlayerActivity extends Activity {
         super.onPause();
         captureResumeStill();
         savePlayer();
+        // Where the frame of the still is (not where the sound is, a few frames on): coming back, the
+        // video then starts on the very frame the still shows, and taking it away changes nothing
+        if (stillPositionMs != C.TIME_UNSET && haveMedia && player != null && player.isCurrentMediaItemSeekable()) {
+            mPrefs.updatePosition(stillPositionMs);
+        }
+        stillPositionMs = C.TIME_UNSET;
     }
 
     // ---- Coming back to the app: the frame it left on, until the video shows again (instead of black)
@@ -951,9 +957,65 @@ public class PlayerActivity extends Activity {
     private android.graphics.Bitmap resumeStillBitmap;
     private final Runnable resumeStillTimeout = this::hideResumeStill;
 
+    /** The position of the frame in the still being taken, or {@link C#TIME_UNSET}. */
+    private long stillPositionMs = C.TIME_UNSET;
+
+    // The last frames of the video and when each went on screen (System.nanoTime), written as they're
+    // released: which frame is on screen now
+    private final Object shownFrameLock = new Object();
+    private final long[] shownFramePts = new long[8];
+    private final long[] shownFrameAt = new long[8];
+    private int shownFrameNext;
+    /** Coming back with a still: the still stays until the video shows its frame (or plays). */
+    private volatile long stillTargetUs = C.TIME_UNSET;
+    private volatile boolean videoPlaying;
+    private final Runnable stillReached = this::hideResumeStill;
+
+    /** (playback thread) */
+    private void onVideoFrameShown(long presentationTimeUs, long releaseTimeNs) {
+        synchronized (shownFrameLock) {
+            shownFramePts[shownFrameNext] = presentationTimeUs;
+            shownFrameAt[shownFrameNext] = releaseTimeNs;
+            shownFrameNext = (shownFrameNext + 1) % shownFramePts.length;
+        }
+        final long target = stillTargetUs;
+        // Not on a frame before it (the key frame a seek decodes from can be shown first): the
+        // picture would step back and then forward
+        if (target != C.TIME_UNSET && (presentationTimeUs >= target || videoPlaying)) {
+            stillTargetUs = C.TIME_UNSET;
+            final long waitMs = Math.max(0L, Math.min(500L, (releaseTimeNs - System.nanoTime()) / 1_000_000L));
+            playerView.postDelayed(stillReached, waitMs);
+        }
+    }
+
+    /** The position of the frame on screen now, or {@link C#TIME_UNSET} if it isn't known. */
+    private long shownFramePositionMs() {
+        if (player == null) {
+            return C.TIME_UNSET;
+        }
+        final long now = System.nanoTime();
+        long pts = C.TIME_UNSET;
+        long at = 0;
+        synchronized (shownFrameLock) {
+            for (int i = 0; i < shownFrameAt.length; i++) {
+                if (shownFrameAt[i] != 0 && shownFrameAt[i] - now <= 0 && (pts == C.TIME_UNSET || shownFrameAt[i] - at > 0)) {
+                    pts = shownFramePts[i];
+                    at = shownFrameAt[i];
+                }
+            }
+        }
+        if (pts == C.TIME_UNSET || pts < 0) {
+            return C.TIME_UNSET;
+        }
+        final long ms = pts / 1000;
+        // (a frame from another timeline, or long ago: no)
+        return Math.abs(ms - player.getCurrentPosition()) < 1500 ? ms : C.TIME_UNSET;
+    }
+
     /** A copy of the frame on screen (half size), taken as the app leaves the screen. */
     private void captureResumeStill() {
         resumeBitmap = null;
+        stillPositionMs = C.TIME_UNSET;
         if (resumeStill != null && resumeStillBitmap != null) {
             // left again before the video came back: the same frame
             resumeBitmap = resumeStillBitmap;
@@ -984,6 +1046,7 @@ public class PlayerActivity extends Activity {
             return;
         }
         final Uri video = mPrefs.mediaUri;
+        stillPositionMs = shownFramePositionMs();
         try {
             android.view.PixelCopy.request(surface, bitmap, result -> {
                 if (result == android.view.PixelCopy.SUCCESS) {
@@ -1024,6 +1087,7 @@ public class PlayerActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT));
         resumeStill = still;
         resumeStillBitmap = bitmap;
+        stillTargetUs = Math.max(0L, mPrefs.getPosition()) * 1000L - 500L;
         // the glass sees the same picture meanwhile
         final GlassBackdrop backdrop = GlassBackdrop.current();
         if (backdrop != null) {
@@ -1035,6 +1099,8 @@ public class PlayerActivity extends Activity {
 
     private void hideResumeStill() {
         playerView.removeCallbacks(resumeStillTimeout);
+        playerView.removeCallbacks(stillReached);
+        stillTargetUs = C.TIME_UNSET;
         final ImageView still = resumeStill;
         resumeStill = null;
         resumeStillBitmap = null;
@@ -1851,11 +1917,16 @@ public class PlayerActivity extends Activity {
         player = playerBuilder.build();
         // Each video frame as it's about to be shown: the ambient light copies that very frame once
         // it's on screen (not on a timer), so the light changes with the picture
+        synchronized (shownFrameLock) {
+            java.util.Arrays.fill(shownFrameAt, 0L);
+        }
+        videoPlaying = false;
         player.setVideoFrameMetadataListener((presentationTimeUs, releaseTimeNs, format, mediaFormat) -> {
             final com.brouken.player.picture.AmbientLightView view = ambientView;
             if (view != null) {
                 view.onVideoFrame(releaseTimeNs);
             }
+            onVideoFrameShown(presentationTimeUs, releaseTimeNs);
         });
 
         AudioAttributes audioAttributes = new AudioAttributes.Builder()
@@ -2911,7 +2982,7 @@ public class PlayerActivity extends Activity {
         styleSampleShown = false;
         final SubtitleView subtitleView = playerView.getSubtitleView();
         if (subtitleView != null && player != null) {
-            subtitleView.setCues(player.getCurrentCues().cues);
+            subtitleView.setCues(placedCues(player.getCurrentCues().cues));
         }
     }
 
@@ -3290,6 +3361,55 @@ public class PlayerActivity extends Activity {
             subtitleFractionApplied = fraction;
             subtitleView.setBottomPaddingFraction(fraction);
         }
+    }
+
+    /**
+     * Lines the file puts at the top (an SRT {\an8}, a top region: usually to clear the opening credits or
+     * a sign) brought down to the usual place, unless another line is already down there: then the top
+     * one is the second of two and stays.
+     */
+    private List<androidx.media3.common.text.Cue> placedCues(List<androidx.media3.common.text.Cue> cues) {
+        if (!mPrefs.subtitleAtBottom || cues.isEmpty()) {
+            return cues;
+        }
+        boolean top = false;
+        for (androidx.media3.common.text.Cue cue : cues) {
+            if (placedAtTop(cue)) {
+                top = true;
+            } else if (cue.bitmap == null && cue.text != null && atBottom(cue)) {
+                return cues;
+            }
+        }
+        if (!top) {
+            return cues;
+        }
+        final List<androidx.media3.common.text.Cue> placed = new ArrayList<>(cues.size());
+        for (androidx.media3.common.text.Cue cue : cues) {
+            placed.add(placedAtTop(cue) ? cue.buildUpon()
+                    .setLine(androidx.media3.common.text.Cue.DIMEN_UNSET, androidx.media3.common.text.Cue.TYPE_UNSET)
+                    .setLineAnchor(androidx.media3.common.text.Cue.TYPE_UNSET)
+                    .build() : cue);
+        }
+        return placed;
+    }
+
+    /** A line of text at the top of the picture, across the middle (not a sign placed somewhere). */
+    private static boolean placedAtTop(androidx.media3.common.text.Cue cue) {
+        if (cue.bitmap != null || cue.text == null || cue.verticalType != androidx.media3.common.text.Cue.TYPE_UNSET
+                || cue.line == androidx.media3.common.text.Cue.DIMEN_UNSET) {
+            return false;
+        }
+        final boolean high = cue.lineType == androidx.media3.common.text.Cue.LINE_TYPE_FRACTION ? cue.line < 0.4f
+                : cue.lineType == androidx.media3.common.text.Cue.LINE_TYPE_NUMBER && cue.line >= 0 && cue.line < 4;
+        final boolean centred = cue.position == androidx.media3.common.text.Cue.DIMEN_UNSET
+                || Math.abs(cue.position - 0.5f) < 0.06f;
+        return high && centred;
+    }
+
+    private static boolean atBottom(androidx.media3.common.text.Cue cue) {
+        return cue.line == androidx.media3.common.text.Cue.DIMEN_UNSET
+                || (cue.lineType == androidx.media3.common.text.Cue.LINE_TYPE_FRACTION && cue.line >= 0.6f)
+                || (cue.lineType == androidx.media3.common.text.Cue.LINE_TYPE_NUMBER && cue.line < 0);
     }
 
     private final int[] dockOnScreen = new int[2];
@@ -4841,7 +4961,19 @@ public class PlayerActivity extends Activity {
 
         @Override
         public void onRenderedFirstFrame() {
-            hideResumeStill();
+            // (with a still up, it goes when the video reaches the still's frame, see onVideoFrameShown)
+            if (stillTargetUs == C.TIME_UNSET) {
+                hideResumeStill();
+            }
+        }
+
+        @Override
+        public void onCues(@NonNull androidx.media3.common.text.CueGroup cueGroup) {
+            // (after the player view's own listener: the lines as placed here replace its)
+            final SubtitleView subtitleView = playerView.getSubtitleView();
+            if (subtitleView != null && !styleSampleShown) {
+                subtitleView.setCues(placedCues(cueGroup.cues));
+            }
         }
 
         @Override
@@ -4860,6 +4992,7 @@ public class PlayerActivity extends Activity {
 
         @Override
         public void onIsPlayingChanged(boolean isPlaying) {
+            videoPlaying = isPlaying;
             resetUpscalePace();
             if (isPlaying) {
                 // Played (the play button, or the choice itself): the question is answered

@@ -322,6 +322,8 @@
     <string name="sound_volume">Volume</string>
     <string name="picture_adjust">Adjustments</string>
     <string name="pref_subtitle_above_controls">Subtitles move up above the controls</string>
+    <string name="pref_subtitle_at_bottom">Subtitles always at the bottom</string>
+    <string name="pref_subtitle_at_bottom_summary">Lines the subtitle file puts at the top of the picture (often during the opening credits) show at the bottom like the rest. A line stays at the top only while another one is at the bottom. Off: as the file places them.</string>
     <string name="pref_subtitle_above_controls_summary">While the controls show, the subtitles rise above them, and go back down with them. Off: they stay at the bottom (the controls can cover them).</string>
     <string name="button_look">Adjustments and ambient light</string>
     <!-- The panel of the sun button in the dock (back row of its sub-panels: "‹ Picture & light") -->

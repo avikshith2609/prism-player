@@ -355,6 +355,12 @@
             app:title="@string/pref_subtitle_above_controls" />
 
         <SwitchPreferenceCompat
+            app:key="subtitleAtBottom"
+            app:defaultValue="true"
+            app:summary="@string/pref_subtitle_at_bottom_summary"
+            app:title="@string/pref_subtitle_at_bottom" />
+
+        <SwitchPreferenceCompat
             app:key="subtitleAutoSync"
             app:defaultValue="true"
             app:summary="@string/pref_subtitle_auto_sync_summary"

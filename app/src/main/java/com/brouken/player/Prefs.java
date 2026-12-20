@@ -118,6 +118,7 @@ class Prefs {
     public static final String PREF_KEY_SECOND_SUBTITLE_PAUSED = "secondSubtitlePaused";
     private static final String PREF_KEY_GLASS_EFFECTS = "glassEffects";
     private static final String PREF_KEY_SUBTITLE_ABOVE_CONTROLS = "subtitleAboveControls";
+    private static final String PREF_KEY_SUBTITLE_AT_BOTTOM = "subtitleAtBottom";
     public static final String PREF_KEY_MDBLIST_KEY = "mdblistKey";
     public static final String PREF_KEY_TMDB_KEY = "tmdbKey";
     private static final String PREF_KEY_LANGUAGE_AUDIO = "languageAudio";
@@ -242,6 +243,8 @@ class Prefs {
     public boolean glassEffects = true;
     /** Subtitles move up above the dock while it shows. */
     public boolean subtitleAboveControls = true;
+    /** Lines the subtitle file puts at the top (to clear credits and signs) shown at the bottom too. */
+    public boolean subtitleAtBottom = true;
     /** The user's MDBList API key, for the Rotten Tomatoes scores (empty: IMDb only). */
     public String mdblistKey = "";
     /** The user's TMDB API key or read access token, for details in the device's language (empty: English). */
@@ -413,6 +416,7 @@ class Prefs {
         secondSubtitlePaused = mSharedPreferences.getBoolean(PREF_KEY_SECOND_SUBTITLE_PAUSED, secondSubtitlePaused);
         glassEffects = mSharedPreferences.getBoolean(PREF_KEY_GLASS_EFFECTS, glassEffects);
         subtitleAboveControls = mSharedPreferences.getBoolean(PREF_KEY_SUBTITLE_ABOVE_CONTROLS, subtitleAboveControls);
+        subtitleAtBottom = mSharedPreferences.getBoolean(PREF_KEY_SUBTITLE_AT_BOTTOM, subtitleAtBottom);
         tmdbKey = mSharedPreferences.getString(PREF_KEY_TMDB_KEY, "");
         if (tmdbKey == null) {
             tmdbKey = "";
