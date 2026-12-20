@@ -188,6 +188,10 @@ public class PlayerActivity extends Activity {
     private static final int REQUEST_PAUSE = 2;
     private static final int CONTROL_TYPE_PLAY = 1;
     private static final int CONTROL_TYPE_PAUSE = 2;
+    private static final int CONTROL_TYPE_BACK = 3;
+    private static final int CONTROL_TYPE_FORWARD = 4;
+    private static final int REQUEST_BACK = 3;
+    private static final int REQUEST_FORWARD = 4;
 
     private CoordinatorLayout coordinatorLayout;
     private TextView titleView;
@@ -1542,6 +1546,12 @@ public class PlayerActivity extends Activity {
                             break;
                         case CONTROL_TYPE_PAUSE:
                             player.pause();
+                            break;
+                        case CONTROL_TYPE_BACK:
+                            player.seekBack();
+                            break;
+                        case CONTROL_TYPE_FORWARD:
+                            player.seekForward();
                             break;
                     }
                 }
@@ -5539,20 +5549,39 @@ public class PlayerActivity extends Activity {
     }
 
     void setSubtitleTextSizePiP() {
+        setSubtitleTextSizePiP(getResources().getConfiguration());
+    }
+
+    /**
+     * In the small window: as big a share of the picture as on the full screen, but never under about
+     * 14 dp (times the subtitle size setting), so they can still be read; and no bigger than twice the
+     * usual share (what it always was before, two lines then took a fifth of a tablet's window).
+     */
+    void setSubtitleTextSizePiP(Configuration config) {
         final SubtitleView subtitleView = playerView.getSubtitleView();
-        if (subtitleView != null)
-            subtitleView.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * 2);
+        if (subtitleView == null) {
+            return;
+        }
+        final float usual = SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * subtitlesScale * mPrefs.subtitleSize;
+        final int heightDp = config.screenHeightDp;
+        final float readable = heightDp > 0 && heightDp != Configuration.SCREEN_HEIGHT_DP_UNDEFINED
+                ? 14f * mPrefs.subtitleSize / heightDp : SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * 2;
+        subtitleView.setFractionalTextSize(Math.min(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * 2, Math.max(usual, readable)));
     }
 
     @TargetApi(26)
     boolean updatePictureInPictureActions(final int iconId, final int resTitle, final int controlType, final int requestCode) {
         try {
             final ArrayList<RemoteAction> actions = new ArrayList<>();
-            final PendingIntent intent = PendingIntent.getBroadcast(PlayerActivity.this, requestCode,
-                    new Intent(ACTION_MEDIA_CONTROL).putExtra(EXTRA_CONTROL_TYPE, controlType), PendingIntent.FLAG_IMMUTABLE);
-            final Icon icon = Icon.createWithResource(PlayerActivity.this, iconId);
-            final String title = getString(resTitle);
-            actions.add(new RemoteAction(icon, title, title, intent));
+            // Back 10 s, play/pause, forward 10 s (as the buttons on the video), where the window has room
+            final boolean seekButtons = getMaxNumPictureInPictureActions() >= 3;
+            if (seekButtons) {
+                actions.add(pictureInPictureAction(R.drawable.ncp_replay_10, R.string.pip_back_10, CONTROL_TYPE_BACK, REQUEST_BACK));
+            }
+            actions.add(pictureInPictureAction(iconId, resTitle, controlType, requestCode));
+            if (seekButtons) {
+                actions.add(pictureInPictureAction(R.drawable.ncp_forward_10, R.string.pip_forward_10, CONTROL_TYPE_FORWARD, REQUEST_FORWARD));
+            }
             ((PictureInPictureParams.Builder) mPictureInPictureParamsBuilder).setActions(actions);
             setPictureInPictureParams(((PictureInPictureParams.Builder) mPictureInPictureParamsBuilder).build());
             return true;
@@ -5562,6 +5591,16 @@ public class PlayerActivity extends Activity {
             e.printStackTrace();
         }
         return false;
+    }
+
+    @TargetApi(26)
+    private RemoteAction pictureInPictureAction(int iconId, int resTitle, int controlType, int requestCode) {
+        final PendingIntent intent = PendingIntent.getBroadcast(PlayerActivity.this, requestCode,
+                new Intent(ACTION_MEDIA_CONTROL).setPackage(getPackageName()).putExtra(EXTRA_CONTROL_TYPE, controlType),
+                PendingIntent.FLAG_IMMUTABLE);
+        final Icon icon = Icon.createWithResource(PlayerActivity.this, iconId);
+        final String title = getString(resTitle);
+        return new RemoteAction(icon, title, title, intent);
     }
 
     @RequiresApi(api = Build.VERSION_CODES.N)
@@ -5578,6 +5617,9 @@ public class PlayerActivity extends Activity {
 
         if (!isInPip()) {
             setSubtitleTextSize(newConfig.orientation);
+        } else {
+            // (the picture-in-picture window resized)
+            setSubtitleTextSizePiP(newConfig);
         }
         updateSubtitleViewMargin();
         // again once the player has its new size
