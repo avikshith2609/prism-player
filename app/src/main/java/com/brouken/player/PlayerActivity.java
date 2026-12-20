@@ -1997,6 +1997,10 @@ public class PlayerActivity extends Activity {
             // so its loading shows the title and artwork soon, not a spinner over the last video's picture
             if (mPrefs.mediaUri == null || !mPrefs.mediaUri.equals(frameRenderedUri)) {
                 frameRendered = false;
+                // (and the ambient light doesn't keep the last video's black bars)
+                if (ambientView != null) {
+                    ambientView.resetBars();
+                }
             }
 
             videoLoading = true;

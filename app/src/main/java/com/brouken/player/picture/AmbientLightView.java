@@ -180,6 +180,24 @@ public final class AmbientLightView extends FrameLayout {
         dither.setAlpha(5);
     }
 
+    /**
+     * Another video: the last one's bars are forgotten (kept, they'd put the light over the new picture
+     * until its edges brightened, and in a dark film that can be a long while).
+     */
+    public void resetBars() {
+        final boolean had = bar[TOP] + bar[BOTTOM] + bar[LEFT] + bar[RIGHT] > 0;
+        for (int side = 0; side < 4; side++) {
+            bar[side] = 0f;
+            pendingBar[side] = -1f;
+            pendingCount[side] = 0;
+        }
+        barsSeen = false;
+        if (had && barsListener != null) {
+            barsListener.onBars(0f, 0f);
+        }
+        invalidate();
+    }
+
     public void setBarsListener(@Nullable BarsListener listener) {
         barsListener = listener;
     }
