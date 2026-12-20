@@ -60,12 +60,48 @@ object TitleLookup {
     // (IMDb's search answers browsers)
     private const val BROWSER_AGENT = "Mozilla/5.0 (Linux; Android 16) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Mobile Safari/537.36"
 
+    /** Where titles' pages, logos and artwork are kept between sessions (set by [init]). */
+    private var cacheDir: java.io.File? = null
+
+    /** Keeps what was looked up (a title's page, its logo) on the device, so the next time it's at hand at once. */
+    @JvmStatic
+    fun init(context: android.content.Context) {
+        if (cacheDir == null) {
+            cacheDir = java.io.File(context.applicationContext.cacheDir, "titles")
+        }
+    }
+
+    // (titles' pages and artwork hardly change: kept a month, whatever the servers say)
+    private val CACHED_HOSTS = setOf("images.metahub.space", "v3-cinemeta.strem.io", "v3.sg.media-imdb.com", "image.tmdb.org")
+    private const val CACHE_SECONDS = 30 * 24 * 3600
+
     internal val client: OkHttpClient by lazy {
-        OkHttpClient.Builder()
+        val builder = OkHttpClient.Builder()
             .connectTimeout(5, TimeUnit.SECONDS)
             .readTimeout(8, TimeUnit.SECONDS)
             .callTimeout(10, TimeUnit.SECONDS)
-            .build()
+        cacheDir?.let { dir ->
+            builder.cache(okhttp3.Cache(dir, 40L * 1024 * 1024))
+            builder.addNetworkInterceptor { chain ->
+                val response = chain.proceed(chain.request())
+                val image = response.header("Content-Type")?.startsWith("image/") == true
+                if (response.isSuccessful && (image || chain.request().url.host in CACHED_HOSTS)) {
+                    response.newBuilder()
+                        .header("Cache-Control", "public, max-age=$CACHE_SECONDS")
+                        .removeHeader("Pragma")
+                        .removeHeader("Expires")
+                        .build()
+                } else {
+                    response
+                }
+            }
+        }
+        builder.build()
+    }
+
+    /** Logos and artwork decoded this session, by address and width (up to 32 MB of them). */
+    private val images = object : android.util.LruCache<String, Bitmap>(32 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
     }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val lookups = HashMap<String, CompletableDeferred<Meta?>>()
@@ -88,6 +124,11 @@ object TitleLookup {
     /** Downloads an image, scaled down to at most [maxWidthPx] wide. */
     @JvmStatic
     fun loadImage(url: String, maxWidthPx: Int, callback: ImageCallback): Handle {
+        val key = "$maxWidthPx|$url"
+        images.get(key)?.let {
+            callback.onResult(it)
+            return Handle { }
+        }
         val job = scope.launch {
             val bitmap = try {
                 withContext(Dispatchers.IO) { downloadImage(url, maxWidthPx) }
@@ -96,7 +137,37 @@ object TitleLookup {
             } catch (_: Exception) {
                 null
             }
+            if (bitmap != null) {
+                images.put(key, bitmap)
+            }
             callback.onResult(bitmap)
+        }
+        return Handle { job.cancel() }
+    }
+
+    /**
+     * The title by its IMDb id, when the app that sent the video gave it (no search, so no wrong
+     * match): its page from Cinemeta, or at least its artwork's addresses.
+     */
+    @JvmStatic
+    fun findById(imdbId: String, series: Boolean, callback: MetaCallback): Handle {
+        val job = scope.launch {
+            val meta = try {
+                withContext(Dispatchers.IO) {
+                    (fullMeta(if (series) "series" else "movie", imdbId) ?: fullMeta(if (series) "movie" else "series", imdbId))
+                        ?.let { toMeta(it) }
+                }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                null
+            } ?: Meta(
+                imdbId = imdbId,
+                name = "",
+                logoUrl = "$METAHUB/logo/medium/$imdbId/img",
+                backgroundUrl = "$METAHUB/background/medium/$imdbId/img",
+            )
+            callback.onResult(meta)
         }
         return Handle { job.cancel() }
     }

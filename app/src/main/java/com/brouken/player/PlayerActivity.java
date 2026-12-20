@@ -278,6 +278,7 @@ public class PlayerActivity extends Activity {
         Utils.setOrientation(this, mPrefs.orientation);
 
         super.onCreate(savedInstanceState);
+        com.brouken.player.info.TitleLookup.init(this);
         if (Build.VERSION.SDK_INT == 28 && Build.MANUFACTURER.equalsIgnoreCase("xiaomi") &&
                 (Build.DEVICE.equalsIgnoreCase("oneday") || Build.DEVICE.equalsIgnoreCase("once"))) {
             setContentView(R.layout.activity_player_textureview);
@@ -5909,15 +5910,21 @@ public class PlayerActivity extends Activity {
         if (titleLookupHandle != null) {
             titleLookupHandle.cancel();
         }
+        titleLogoPending = 0;
         if ((!mPrefs.loadingLogo && !mPrefs.pauseRatings && !mPrefs.skipOnline && !"auto".equals(mPrefs.upscale))
-                || mediaTitle == null || mediaTitle.title.isEmpty()) {
+                || ((mediaTitle == null || mediaTitle.title.isEmpty()) && apiImdbId == null)) {
             return;
         }
         final Uri video = mPrefs.mediaUri;
-        final boolean series = mediaTitle.episode != null;
-        titleLookupHandle = com.brouken.player.info.TitleLookup.find(mediaTitle.title, mediaTitle.year,
-                series, meta -> {
-                    if (meta == null || !video.equals(mPrefs.mediaUri)) {
+        final boolean series = mediaTitle != null ? mediaTitle.episode != null : apiSeason > 0;
+        // (the loading screen waits a moment for the logo before showing the title in plain text)
+        titleLogoPending = mPrefs.loadingLogo && apiLogoUrl == null ? 1 : 0;
+        final com.brouken.player.info.TitleLookup.MetaCallback onMeta = meta -> {
+                    if (!video.equals(mPrefs.mediaUri)) {
+                        return;
+                    }
+                    if (meta == null) {
+                        logoAttemptDone(video);
                         return;
                     }
                     // Animation from Japan: upscaled with Anime4K
@@ -5966,6 +5973,7 @@ public class PlayerActivity extends Activity {
                             updateLoadingScreen();
                             refreshPauseScreen();
                         }
+                        logoAttemptDone(video);
                     });
                     com.brouken.player.info.TitleLookup.loadImage(meta.backgroundUrl, width, bitmap -> {
                         if (bitmap != null && video.equals(mPrefs.mediaUri) && !titleBackdropSent) {
@@ -5974,7 +5982,26 @@ public class PlayerActivity extends Activity {
                             refreshPauseScreen();
                         }
                     });
-                });
+                };
+        // The IMDb id the app sent (Nuvio, Stremio): no search, so no wrong match and one request less
+        titleLookupHandle = apiImdbId != null
+                ? com.brouken.player.info.TitleLookup.findById(apiImdbId, series, onMeta)
+                : com.brouken.player.info.TitleLookup.find(mediaTitle.title, mediaTitle.year, series, onMeta);
+    }
+
+    /** The title's logo is still being looked for: the loading screen holds the plain title back a moment. */
+    private int titleLogoPending;
+    /** When the loading screen last appeared. */
+    private long loadingScreenShownAt;
+    /** How long the loading screen waits for the logo before showing the title in plain text. */
+    private static final long LOGO_WAIT_MS = 1500;
+    private final Runnable loadingScreenRefresh = this::updateLoadingScreen;
+
+    private void logoAttemptDone(Uri video) {
+        if (video.equals(mPrefs.mediaUri) && titleLogoPending > 0) {
+            titleLogoPending--;
+            updateLoadingScreen();
+        }
     }
 
     /**
@@ -6027,6 +6054,9 @@ public class PlayerActivity extends Activity {
             playerView.getOverlayFrameLayout().addView(screen, 0, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             loadingScreen = screen;
+        }
+        if (loadingScreen.getVisibility() != View.VISIBLE) {
+            loadingScreenShownAt = android.os.SystemClock.uptimeMillis();
         }
         updateLoadingScreen();
         final FrameLayout screen = loadingScreen;
@@ -6099,7 +6129,16 @@ public class PlayerActivity extends Activity {
         } else {
             logo.setVisibility(View.GONE);
             title.setText(mediaTitle != null && !mediaTitle.title.isEmpty() ? mediaTitle.title : displayTitle);
-            title.setVisibility(title.getText() != null && title.getText().length() > 0 ? View.VISIBLE : View.GONE);
+            final boolean hasTitle = title.getText() != null && title.getText().length() > 0;
+            // While the logo is on its way (usually well under a second, at once when it was seen
+            // before), the plain title waits: it would only flash before the logo replaced it
+            final long waited = android.os.SystemClock.uptimeMillis() - loadingScreenShownAt;
+            final boolean waitForLogo = titleLogoPending > 0 && !frameRendered && waited < LOGO_WAIT_MS;
+            title.setVisibility(!hasTitle ? View.GONE : waitForLogo ? View.INVISIBLE : View.VISIBLE);
+            screen.removeCallbacks(loadingScreenRefresh);
+            if (waitForLogo) {
+                screen.postDelayed(loadingScreenRefresh, LOGO_WAIT_MS - waited);
+            }
         }
         if (screen.getVisibility() == View.VISIBLE) {
             // (the artwork or the logo arrived)
