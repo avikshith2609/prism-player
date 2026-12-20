@@ -110,6 +110,8 @@ public final class AmbientLightView extends FrameLayout {
     private final int[] pendingCount = new int[4];
     /** How much larger one side's bar may be than the other's (a dark sky above isn't a bar). */
     private static final float BAR_UNEVEN = 0.03f;
+    /** The picture just inside a bar is this bright at least (of 255, on average) for the bar to grow to it. */
+    private static final float CRISP = 16f;
     private boolean barsSeen;
     private long lastDetect;
     private int[] line = new int[0];
@@ -418,37 +420,43 @@ public final class AmbientLightView extends FrameLayout {
         // go says nothing (a dark scene, a fade). Bars only grow in a picture that isn't dark: in a dark
         // scene, black edges are the scene's, and the light would cover it.
         final boolean bright = brightPicture(frame, left, top, w - right, h - bottom);
+        // A bar grows only up to a crisp edge: the picture just inside it is clearly lit. A dark ceiling or
+        // sky next to a film's bar reads as more bar, and the light would cover it for as long as it
+        // stays dark, then jump back: the picture's top would seem to change shape now and then.
         if (top < maxRows || bottom < maxRows) {
             // (to a part of a row: the copy is smaller than the screen, and its first row of picture is
             // partly bar; read as a whole row either way, the light would cover the picture's edge or
             // leave a dark line)
-            final float topEdge = top < maxRows && top + 2 < h
-                    ? top + barPart(rowMean(frame, top, w), rowMean(frame, top + 2, w)) : top;
+            final float topInside = top + 2 < h ? rowMean(frame, top + 2, w) : 0f;
+            final float bottomInside = bottom + 2 < h ? rowMean(frame, h - 3 - bottom, w) : 0f;
+            final float topEdge = top < maxRows && top + 2 < h ? top + barPart(rowMean(frame, top, w), topInside) : top;
             final float bottomEdge = bottom < maxRows && bottom + 2 < h
-                    ? bottom + barPart(rowMean(frame, h - 1 - bottom, w), rowMean(frame, h - 3 - bottom, w)) : bottom;
+                    ? bottom + barPart(rowMean(frame, h - 1 - bottom, w), bottomInside) : bottom;
             final float pair = Math.min(topEdge, bottomEdge);
             if (pair < h * MIN_BAR) {
                 settle(TOP, 0f, bright);
                 settle(BOTTOM, 0f, bright);
             } else {
-                final float uneven = h * BAR_UNEVEN;
-                settle(TOP, Math.min(topEdge, pair + uneven) / h, bright);
-                settle(BOTTOM, Math.min(bottomEdge, pair + uneven) / h, bright);
+                // (one side a little larger than the other only up to a crisp edge, and only for real bars)
+                final float uneven = Math.min(h * BAR_UNEVEN, pair * 0.2f);
+                settle(TOP, Math.min(topEdge, pair + uneven) / h, bright && topInside >= CRISP);
+                settle(BOTTOM, Math.min(bottomEdge, pair + uneven) / h, bright && bottomInside >= CRISP);
             }
         }
         if (left < maxCols || right < maxCols) {
-            final float leftEdge = left < maxCols && left + 2 < w
-                    ? left + barPart(columnMean(frame, left, h), columnMean(frame, left + 2, h)) : left;
+            final float leftInside = left + 2 < w ? columnMean(frame, left + 2, h) : 0f;
+            final float rightInside = right + 2 < w ? columnMean(frame, w - 3 - right, h) : 0f;
+            final float leftEdge = left < maxCols && left + 2 < w ? left + barPart(columnMean(frame, left, h), leftInside) : left;
             final float rightEdge = right < maxCols && right + 2 < w
-                    ? right + barPart(columnMean(frame, w - 1 - right, h), columnMean(frame, w - 3 - right, h)) : right;
+                    ? right + barPart(columnMean(frame, w - 1 - right, h), rightInside) : right;
             final float pair = Math.min(leftEdge, rightEdge);
             if (pair < w * MIN_BAR) {
                 settle(LEFT, 0f, bright);
                 settle(RIGHT, 0f, bright);
             } else {
-                final float uneven = w * BAR_UNEVEN;
-                settle(LEFT, Math.min(leftEdge, pair + uneven) / w, bright);
-                settle(RIGHT, Math.min(rightEdge, pair + uneven) / w, bright);
+                final float uneven = Math.min(w * BAR_UNEVEN, pair * 0.2f);
+                settle(LEFT, Math.min(leftEdge, pair + uneven) / w, bright && leftInside >= CRISP);
+                settle(RIGHT, Math.min(rightEdge, pair + uneven) / w, bright && rightInside >= CRISP);
             }
         }
         barsSeen = true;
@@ -481,7 +489,8 @@ public final class AmbientLightView extends FrameLayout {
             pending = value;
             count = 1;
         }
-        final boolean accept = count >= (barsSeen ? 4 : 2);
+        // (about 2 s once a video's bars are known, so a passing shot can't move them)
+        final boolean accept = count >= (barsSeen ? 8 : 2);
         pendingBar[side] = accept ? -1f : pending;
         pendingCount[side] = count;
         if (accept) {
