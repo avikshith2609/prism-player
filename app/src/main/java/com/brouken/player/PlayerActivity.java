@@ -6067,6 +6067,11 @@ public class PlayerActivity extends Activity {
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             loadingScreen = screen;
         }
+        if (loadingScreenLeaving) {
+            // Buffering again while it fades out: start it over
+            loadingScreen.animate().cancel();
+            loadingScreenGone(loadingScreen);
+        }
         if (loadingScreen.getVisibility() != View.VISIBLE) {
             loadingScreenShownAt = android.os.SystemClock.uptimeMillis();
         }
@@ -6166,7 +6171,9 @@ public class PlayerActivity extends Activity {
     private void holdLoadingBackdrop() {
         final FrameLayout screen = loadingScreen;
         final GlassBackdrop glass = GlassBackdrop.current();
-        if (screen == null || glass == null || screen.getVisibility() != View.VISIBLE || !LiquidGlassDrawable.supported()) {
+        // (not once it's going: a picture of it would then stay on the glass over the video)
+        if (screen == null || glass == null || screen.getVisibility() != View.VISIBLE || loadingScreenLeaving
+                || !LiquidGlassDrawable.supported()) {
             return;
         }
         if (screen.getWidth() <= 0 || screen.getHeight() <= 0) {
@@ -6210,32 +6217,48 @@ public class PlayerActivity extends Activity {
         glass.hold(loadingScreen, picture, screenOnScreen[0], screenOnScreen[1], screen.getWidth(), screen.getHeight());
     }
 
+    /** Fading out: it no longer gives the glass its picture. */
+    private boolean loadingScreenLeaving;
+
     private void hideLoadingScreen() {
         final FrameLayout screen = loadingScreen;
-        if (screen == null || screen.getVisibility() != View.VISIBLE) {
+        if (screen == null) {
             return;
         }
+        screen.removeCallbacks(loadingScreenRefresh);
+        // The glass sees the video again (always: a picture of the loading screen must never be left on it)
+        final GlassBackdrop glass = GlassBackdrop.current();
+        if (glass != null) {
+            glass.release(screen);
+        }
+        if (screen.getVisibility() != View.VISIBLE || loadingScreenLeaving) {
+            return;
+        }
+        loadingScreenLeaving = true;
         final View center = findViewById(R.id.exo_center_controls);
         if (center != null) {
             center.setVisibility(View.VISIBLE);
+        }
+        screen.animate().cancel();
+        screen.animate().alpha(0f).setDuration(250).withEndAction(() -> loadingScreenGone(screen)).start();
+    }
+
+    private void loadingScreenGone(FrameLayout screen) {
+        loadingScreenLeaving = false;
+        screen.setVisibility(View.GONE);
+        for (int id : new int[]{R.id.ncp_loading_logo, R.id.ncp_loading_title}) {
+            final Object pulse = screen.findViewById(id).getTag(R.id.ncp_loading_logo);
+            if (pulse instanceof android.animation.Animator) {
+                ((android.animation.Animator) pulse).cancel();
+            }
+            screen.findViewById(id).setScaleX(1f);
+            screen.findViewById(id).setScaleY(1f);
+            screen.findViewById(id).setAlpha(1f);
         }
         final GlassBackdrop glass = GlassBackdrop.current();
         if (glass != null) {
             glass.release(screen);
         }
-        screen.animate().cancel();
-        screen.animate().alpha(0f).setDuration(250).withEndAction(() -> {
-            screen.setVisibility(View.GONE);
-            for (int id : new int[]{R.id.ncp_loading_logo, R.id.ncp_loading_title}) {
-                final Object pulse = screen.findViewById(id).getTag(R.id.ncp_loading_logo);
-                if (pulse instanceof android.animation.Animator) {
-                    ((android.animation.Animator) pulse).cancel();
-                }
-                screen.findViewById(id).setScaleX(1f);
-                screen.findViewById(id).setScaleY(1f);
-                screen.findViewById(id).setAlpha(1f);
-            }
-        }).start();
     }
 
     // ---- Content warnings when a video starts (IMDb parents guide, as in Nuvio)
