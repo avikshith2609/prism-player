@@ -500,26 +500,45 @@ public class CustomPlayerView extends PlayerView implements GestureDetector.OnGe
     /** The shape the player reported (0 with video effects). */
     private float reportedAspectRatio;
 
+    /** With video effects on, the format's shape goes first: a size the player reported earlier is stale. */
+    private boolean preferFormatAspectRatio;
+
     @Override
     protected void onContentAspectRatioChanged(@Nullable AspectRatioFrameLayout contentFrame, float contentAspectRatio) {
         reportedAspectRatio = contentAspectRatio;
-        videoAspectRatio = contentAspectRatio > 0 ? contentAspectRatio : formatAspectRatio;
+        videoAspectRatio = chooseVideoAspectRatio();
         super.onContentAspectRatioChanged(contentFrame, forcedAspectRatio > 0 ? forcedAspectRatio : videoAspectRatio);
+    }
+
+    private float chooseVideoAspectRatio() {
+        if (formatAspectRatio > 0 && (preferFormatAspectRatio || reportedAspectRatio <= 0)) {
+            return formatAspectRatio;
+        }
+        return reportedAspectRatio;
+    }
+
+    private void applyVideoAspectRatio() {
+        final float ratio = chooseVideoAspectRatio();
+        if (ratio == videoAspectRatio) {
+            return;
+        }
+        videoAspectRatio = ratio;
+        final AspectRatioFrameLayout frame = findViewById(androidx.media3.ui.R.id.exo_content_frame);
+        if (frame != null) {
+            frame.setAspectRatio(forcedAspectRatio > 0 ? forcedAspectRatio : ratio);
+        }
     }
 
     /** The video's shape from its format (width / height, 0 when not known), used when the player reports none. */
     public void setFormatAspectRatio(float ratio) {
-        if (ratio == formatAspectRatio) {
-            return;
-        }
         formatAspectRatio = ratio;
-        if (reportedAspectRatio <= 0) {
-            videoAspectRatio = ratio;
-            final AspectRatioFrameLayout frame = findViewById(androidx.media3.ui.R.id.exo_content_frame);
-            if (frame != null) {
-                frame.setAspectRatio(forcedAspectRatio > 0 ? forcedAspectRatio : ratio);
-            }
-        }
+        applyVideoAspectRatio();
+    }
+
+    /** Video effects on: the format's shape over the player's (which it then doesn't report, or reported for another set-up). */
+    public void setPreferFormatAspectRatio(boolean prefer) {
+        preferFormatAspectRatio = prefer;
+        applyVideoAspectRatio();
     }
 
     /** Shows the picture in this shape (width / height), or in the video's own with 0. */

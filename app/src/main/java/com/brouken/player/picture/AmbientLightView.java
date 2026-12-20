@@ -395,19 +395,32 @@ public final class AmbientLightView extends FrameLayout {
             right++;
         }
         // Bars come in pairs, each side its own (encodes often have a few more black rows at the top),
-        // but one may be only a little larger than the other: more is a dark sky, not a bar. Black from
-        // both sides as far as bars go says nothing (a dark scene, a fade).
+        // but one may be only a little larger than the other: more is a dark sky, not a bar. Black on
+        // one side only is no bar at all (a dark sky or floor), and black from both sides as far as bars
+        // go says nothing (a dark scene, a fade). Bars only grow in a picture that isn't dark: in a dark
+        // scene, black edges are the scene's, and the light would cover it.
+        final boolean bright = brightPicture(frame, left, top, w - right, h - bottom);
         if (top < maxRows || bottom < maxRows) {
             final int pair = Math.min(top, bottom);
-            final int uneven = Math.round(h * BAR_UNEVEN);
-            settle(TOP, Math.min(top, pair + uneven) / (float) h);
-            settle(BOTTOM, Math.min(bottom, pair + uneven) / (float) h);
+            if (pair < h * MIN_BAR) {
+                settle(TOP, 0f, bright);
+                settle(BOTTOM, 0f, bright);
+            } else {
+                final int uneven = Math.round(h * BAR_UNEVEN);
+                settle(TOP, Math.min(top, pair + uneven) / (float) h, bright);
+                settle(BOTTOM, Math.min(bottom, pair + uneven) / (float) h, bright);
+            }
         }
         if (left < maxCols || right < maxCols) {
             final int pair = Math.min(left, right);
-            final int uneven = Math.round(w * BAR_UNEVEN);
-            settle(LEFT, Math.min(left, pair + uneven) / (float) w);
-            settle(RIGHT, Math.min(right, pair + uneven) / (float) w);
+            if (pair < w * MIN_BAR) {
+                settle(LEFT, 0f, bright);
+                settle(RIGHT, 0f, bright);
+            } else {
+                final int uneven = Math.round(w * BAR_UNEVEN);
+                settle(LEFT, Math.min(left, pair + uneven) / (float) w, bright);
+                settle(RIGHT, Math.min(right, pair + uneven) / (float) w, bright);
+            }
         }
         barsSeen = true;
     }
@@ -416,15 +429,18 @@ public final class AmbientLightView extends FrameLayout {
      * The bar from a new reading: smaller at once (the picture reaches there: never light over it),
      * larger once it has held for about a second (or for the first reading of a video, sooner).
      */
-    private void settle(int side, float reading) {
+    private void settle(int side, float reading, boolean mayGrow) {
         final float current = bar[side];
-        // (no bar on the other side: none on this one either)
         final float value = reading < MIN_BAR ? 0f : reading;
         if (value <= current + 0.004f) {
             pendingBar[side] = -1f;
             if (value < current - 0.004f) {
                 bar[side] = value;
             }
+            return;
+        }
+        if (!mayGrow) {
+            // (a dark picture: its black edges are no reason for a larger bar)
             return;
         }
         float pending = pendingBar[side];
@@ -442,6 +458,28 @@ public final class AmbientLightView extends FrameLayout {
         if (accept) {
             bar[side] = pending;
         }
+    }
+
+    /**
+     * Whether the picture between the bars found is bright enough to tell bars from a dark scene: its
+     * average brightness (on a sparse grid) at least about 5 % of white.
+     */
+    private static boolean brightPicture(Bitmap frame, int left, int top, int right, int bottom) {
+        if (right - left < 8 || bottom - top < 8) {
+            return false;
+        }
+        long sum = 0;
+        int count = 0;
+        for (int gy = 0; gy < 12; gy++) {
+            final int y = top + (bottom - top) * (2 * gy + 1) / 24;
+            for (int gx = 0; gx < 16; gx++) {
+                final int x = left + (right - left) * (2 * gx + 1) / 32;
+                final int c = frame.getPixel(x, y);
+                sum += ((c >> 16 & 0xFF) * 54 + (c >> 8 & 0xFF) * 183 + (c & 0xFF) * 19) >> 8;
+                count++;
+            }
+        }
+        return sum >= 14L * count;
     }
 
     private boolean blackRow(Bitmap frame, int y, int w) {

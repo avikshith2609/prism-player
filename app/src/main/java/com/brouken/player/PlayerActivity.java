@@ -7741,6 +7741,7 @@ public class PlayerActivity extends Activity {
     private Uri effectsUri;
 
     private void setupVideoEffects() {
+        playerView.setPreferFormatAspectRatio(false);
         applyFormatAspect(knownVideoFormat());
         effectsUri = mPrefs.mediaUri;
         effectsActive = false;
@@ -7764,6 +7765,7 @@ public class PlayerActivity extends Activity {
         } catch (RuntimeException e) {
             android.util.Log.w("Picture", "no video effects", e);
         }
+        playerView.setPreferFormatAspectRatio(effectsActive);
     }
 
     /** Checked against the video's format once for each load. */
