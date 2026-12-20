@@ -2001,12 +2001,18 @@ public class PlayerActivity extends Activity {
 
             // Another video (the next episode, another one from Nuvio): nothing of it is on screen yet,
             // so its loading shows the title and artwork soon, not a spinner over the last video's picture
-            if (mPrefs.mediaUri == null || !mPrefs.mediaUri.equals(frameRenderedUri)) {
+            final boolean sameVideo = mPrefs.mediaUri != null && mPrefs.mediaUri.equals(frameRenderedUri);
+            if (!sameVideo) {
                 frameRendered = false;
                 // (and the ambient light doesn't keep the last video's black bars)
                 if (ambientView != null) {
                     ambientView.resetBars();
                 }
+            } else if (resumeBitmap == null || !mPrefs.mediaUri.equals(resumeBitmapUri)) {
+                // Coming back to the app (or reloading) with no still of the last frame to show (HDR
+                // video has none: it would be in SDR colours): nothing is on screen, so the loading
+                // screen shows the title and artwork at once, not black for a while and then a dimmed stall
+                frameRendered = false;
             }
 
             videoLoading = true;
