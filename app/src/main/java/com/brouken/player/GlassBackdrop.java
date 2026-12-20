@@ -53,6 +53,8 @@ public final class GlassBackdrop {
     private int next;
     private boolean pending;
     private long lastCopy;
+    /** When glass last asked for a copy: a copy that fails is tried again only while glass is asking. */
+    private long lastAsked;
     private long version;
     /** Bumped when the copies go out of date, so that a copy made before can't come back. */
     private int generation;
@@ -85,12 +87,27 @@ public final class GlassBackdrop {
 
                 @Override
                 public void surfaceDestroyed(SurfaceHolder holder) {
-                    backdrop.clear();
+                    backdrop.retire();
                 }
             });
         }
         current = backdrop;
         return backdrop;
+    }
+
+    /**
+     * The video's surface is going (the app leaves the screen): copies being made are dropped, but the
+     * last picture stays, as it's the frame the video was left on and comes back on. Before, it was
+     * forgotten, and coming back the glass was black until the video was playing again.
+     */
+    public void retire() {
+        generation++;
+        held = false;
+        holder = null;
+        pending = false;
+        handler.removeCallbacksAndMessages(null);
+        version++;
+        notifyListeners();
     }
 
     /** Forgets the last copy (the video is gone or about to change); the glass is drawn without it. */
@@ -109,12 +126,14 @@ public final class GlassBackdrop {
      */
     public void hold(Object owner, Bitmap still) {
         final SurfaceView view = surface;
-        if (view == null) {
-            return;
+        if (view != null && view.getWidth() > 0 && view.getHeight() > 0) {
+            final int[] location = new int[2];
+            view.getLocationOnScreen(location);
+            hold(owner, still, location[0], location[1], view.getWidth(), view.getHeight());
+        } else {
+            // (not laid out again yet, coming back: where the video was)
+            hold(owner, still, surfaceOnScreen[0], surfaceOnScreen[1], surfaceWidth, surfaceHeight);
         }
-        final int[] location = new int[2];
-        view.getLocationOnScreen(location);
-        hold(owner, still, location[0], location[1], view.getWidth(), view.getHeight());
     }
 
     /** Like {@link #hold(Object, Bitmap)}, for a picture of what's on screen in the given rectangle. */
@@ -231,6 +250,7 @@ public final class GlassBackdrop {
     }
 
     public void request() {
+        lastAsked = SystemClock.uptimeMillis();
         if (pending || held) {
             return;
         }
@@ -248,6 +268,7 @@ public final class GlassBackdrop {
         if (held || view == null || !view.isAttachedToWindow() || view.getWidth() <= 0 || view.getHeight() <= 0
                 || view.getHolder().getSurface() == null || !view.getHolder().getSurface().isValid()) {
             pending = false;
+            retryIfAsked();
             return;
         }
         final int width = Math.max(16, view.getWidth() / scale);
@@ -273,6 +294,9 @@ public final class GlassBackdrop {
                 pending = false;
                 lastCopy = SystemClock.uptimeMillis();
                 if (result != PixelCopy.SUCCESS || surface == null || held || copyGeneration != generation) {
+                    if (result != PixelCopy.SUCCESS) {
+                        retryIfAsked();
+                    }
                     return;
                 }
                 frame = destination;
@@ -286,6 +310,19 @@ public final class GlassBackdrop {
             }, handler);
         } catch (IllegalArgumentException e) {
             pending = false;
+            retryIfAsked();
+        }
+    }
+
+    /**
+     * A copy that couldn't be made (the surface not there yet, or nothing drawn on it yet, coming back
+     * to the app) is tried again shortly while glass is on screen and asking: the glass is only drawn
+     * again when something changes, so otherwise it kept its old (or no) picture until the controls
+     * changed by chance.
+     */
+    private void retryIfAsked() {
+        if (!held && SystemClock.uptimeMillis() - lastAsked < 1500) {
+            handler.postDelayed(this::request, 100);
         }
     }
 }

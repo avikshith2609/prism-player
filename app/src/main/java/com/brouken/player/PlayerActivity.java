@@ -1139,10 +1139,10 @@ public class PlayerActivity extends Activity {
         }
         playerView.setCustomErrorMessage(null);
         releasePlayer(false);
-        // the glass's copy of the video is out of date from here
+        // (copies being made are dropped; the last one stays for the glass, the frame it comes back on)
         final GlassBackdrop backdrop = GlassBackdrop.current();
         if (backdrop != null) {
-            backdrop.clear();
+            backdrop.retire();
         }
     }
 
