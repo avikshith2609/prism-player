@@ -5985,7 +5985,8 @@ public class PlayerActivity extends Activity {
                 };
         // The IMDb id the app sent (Nuvio, Stremio): no search, so no wrong match and one request less
         titleLookupHandle = apiImdbId != null
-                ? com.brouken.player.info.TitleLookup.findById(apiImdbId, series, onMeta)
+                ? com.brouken.player.info.TitleLookup.findById(apiImdbId, mediaTitle != null ? mediaTitle.title : null,
+                        mediaTitle != null ? mediaTitle.year : null, series, onMeta)
                 : com.brouken.player.info.TitleLookup.find(mediaTitle.title, mediaTitle.year, series, onMeta);
     }
 

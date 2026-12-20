@@ -150,7 +150,7 @@ object TitleLookup {
      * match): its page from Cinemeta, or at least its artwork's addresses.
      */
     @JvmStatic
-    fun findById(imdbId: String, series: Boolean, callback: MetaCallback): Handle {
+    fun findById(imdbId: String, title: String?, year: String?, series: Boolean, callback: MetaCallback): Handle {
         val job = scope.launch {
             val meta = try {
                 withContext(Dispatchers.IO) {
@@ -161,7 +161,14 @@ object TitleLookup {
                 throw cancel
             } catch (_: Exception) {
                 null
-            } ?: Meta(
+            }
+                // (an episode's own id, say: the title's name finds the show)
+                ?: (if (!title.isNullOrEmpty()) try { findMeta(title, year, series) } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (_: Exception) {
+                    null
+                } else null)
+                ?: Meta(
                 imdbId = imdbId,
                 name = "",
                 logoUrl = "$METAHUB/logo/medium/$imdbId/img",
