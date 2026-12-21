@@ -976,8 +976,22 @@ public class PlayerActivity extends Activity {
     private volatile boolean videoPlaying;
     private final Runnable stillReached = this::hideResumeStill;
 
+    private final Runnable glassVideoShown = () -> {
+        final GlassBackdrop backdrop = GlassBackdrop.current();
+        if (backdrop != null) {
+            backdrop.videoFrameShown();
+        }
+    };
+
     /** (playback thread) */
     private void onVideoFrameShown(long presentationTimeUs, long releaseTimeNs) {
+        // The glass copies the video from when its frame is on screen (a frame later, to be sure)
+        final GlassBackdrop backdrop = GlassBackdrop.current();
+        if (backdrop != null && !backdrop.isVideoShown()) {
+            final long waitMs = Math.max(0L, Math.min(500L, (releaseTimeNs - System.nanoTime()) / 1_000_000L));
+            playerView.removeCallbacks(glassVideoShown);
+            playerView.postDelayed(glassVideoShown, waitMs + 40);
+        }
         synchronized (shownFrameLock) {
             shownFramePts[shownFrameNext] = presentationTimeUs;
             shownFrameAt[shownFrameNext] = releaseTimeNs;

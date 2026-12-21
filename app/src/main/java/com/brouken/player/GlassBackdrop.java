@@ -53,6 +53,12 @@ public final class GlassBackdrop {
     private int next;
     private boolean pending;
     private long lastCopy;
+    /**
+     * The video has drawn a frame on its surface since the surface was made (or the app came back): until
+     * then a copy is black (the surface is cleared as the player sets it up), so none is made and the
+     * glass keeps the picture it has.
+     */
+    private volatile boolean videoShown;
     /** When glass last asked for a copy: a copy that fails is tried again only while glass is asking. */
     private long lastAsked;
     private long version;
@@ -101,6 +107,7 @@ public final class GlassBackdrop {
      * forgotten, and coming back the glass was black until the video was playing again.
      */
     public void retire() {
+        videoShown = false;
         generation++;
         held = false;
         holder = null;
@@ -108,6 +115,20 @@ public final class GlassBackdrop {
         handler.removeCallbacksAndMessages(null);
         version++;
         notifyListeners();
+    }
+
+    /** Whether the video has drawn on its surface yet (see {@link #videoFrameShown()}); any thread. */
+    public boolean isVideoShown() {
+        return videoShown;
+    }
+
+    /** (main thread) A frame of the video is on screen: copies can be made from here. */
+    public void videoFrameShown() {
+        if (videoShown) {
+            return;
+        }
+        videoShown = true;
+        request();
     }
 
     /** Forgets the last copy (the video is gone or about to change); the glass is drawn without it. */
@@ -265,7 +286,12 @@ public final class GlassBackdrop {
 
     private void copy() {
         final SurfaceView view = surface;
-        if (held || view == null || !view.isAttachedToWindow() || view.getWidth() <= 0 || view.getHeight() <= 0
+        if (held || !videoShown) {
+            // (the video frame to come asks again)
+            pending = false;
+            return;
+        }
+        if (view == null || !view.isAttachedToWindow() || view.getWidth() <= 0 || view.getHeight() <= 0
                 || view.getHolder().getSurface() == null || !view.getHolder().getSurface().isValid()) {
             pending = false;
             retryIfAsked();
