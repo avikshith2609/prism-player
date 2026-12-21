@@ -945,6 +945,7 @@ public class PlayerActivity extends Activity {
         // video then starts on the very frame the still shows, and taking it away changes nothing
         if (stillPositionMs != C.TIME_UNSET && haveMedia && player != null && player.isCurrentMediaItemSeekable()) {
             mPrefs.updatePosition(stillPositionMs);
+            rememberForApp(stillPositionMs);
         }
         stillPositionMs = C.TIME_UNSET;
     }
@@ -2151,6 +2152,7 @@ public class PlayerActivity extends Activity {
                 // Prevent overwriting temporarily inaccessible media position
                 if (player.isCurrentMediaItemSeekable()) {
                     mPrefs.updatePosition(player.getCurrentPosition());
+                    rememberForApp(player.getCurrentPosition());
                 }
                 mPrefs.updateMeta(getSelectedTrack(C.TRACK_TYPE_AUDIO),
                         getSelectedTrack(C.TRACK_TYPE_TEXT),
@@ -7587,10 +7589,23 @@ public class PlayerActivity extends Activity {
             return;
         }
         resumeSettledUri = video;
-        final long saved = mPrefs.getPosition();
+        long saved = mPrefs.getPosition();
         final boolean ownMemory = !apiAccess && !apiAccessPartial;
         final boolean appAsks = playlist != null && Boolean.TRUE.equals(playlist.askResume);
-        if (saved < 10_000 || !(ownMemory || appAsks)) {
+        if (!ownMemory && !appAsks) {
+            // Opened by another app (Nuvio): when it sent where to start, that's its choice; when it
+            // didn't, where this episode or film was left the last time it was played here
+            if (saved >= 10_000) {
+                return;
+            }
+            final String key = appResumeKey();
+            final long remembered = key != null ? AppResume.get(this, key) : 0L;
+            if (remembered < 10_000) {
+                return;
+            }
+            saved = remembered;
+            mPrefs.updatePosition(remembered);
+        } else if (saved < 10_000) {
             return;
         }
         if ("start".equals(mPrefs.resumeMode)) {
@@ -7598,6 +7613,67 @@ public class PlayerActivity extends Activity {
         } else if ("ask".equals(mPrefs.resumeMode) || appAsks) {
             askResumeAt = saved;
             play = false;
+        }
+    }
+
+    /**
+     * What's playing, for a video another app opened: its IMDb or TMDB id and the episode (the season
+     * and episode sent, or the S01E02 in its name), or else its clean name; null for Prism Player's own
+     * videos (those are kept by their link, as always).
+     */
+    @Nullable
+    private String appResumeKey() {
+        if (!apiAccess && !apiAccessPartial) {
+            return null;
+        }
+        // (worked out once per video: the name can be refined later, from the stream)
+        if (appResumeKeyFor != null && appResumeKeyFor.equals(mPrefs.mediaUri) && appResumeKeyFor == mPrefs.mediaUri) {
+            return appResumeKey;
+        }
+        appResumeKeyFor = mPrefs.mediaUri;
+        appResumeKey = appResumeKeyNow();
+        return appResumeKey;
+    }
+
+    @Nullable
+    private Uri appResumeKeyFor;
+    @Nullable
+    private String appResumeKey;
+
+    @Nullable
+    private String appResumeKeyNow() {
+        String episode = apiSeason > 0 && apiEpisode > 0 ? "s" + apiSeason + "e" + apiEpisode : null;
+        if (episode == null && mediaTitle != null && mediaTitle.episode != null) {
+            episode = mediaTitle.episode.toLowerCase(java.util.Locale.ROOT).replaceAll("([se])0+(\\d)", "$1$2");
+        }
+        final String id = apiImdbId != null ? "imdb:" + apiImdbId : apiTmdbId != null ? "tmdb:" + apiTmdbId : null;
+        if (id != null) {
+            return episode != null ? id + ":" + episode : id;
+        }
+        if (mediaTitle != null && !mediaTitle.title.isEmpty()) {
+            final String name = "title:" + mediaTitle.title.toLowerCase(java.util.Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]+", " ").trim();
+            return episode != null ? name + ":" + episode : mediaTitle.year != null ? name + ":" + mediaTitle.year : name;
+        }
+        final Uri video = mPrefs.mediaUri;
+        return video != null ? "link:" + video.buildUpon().clearQuery().fragment(null).build() : null;
+    }
+
+    /**
+     * Keeps where a video another app opened was left (see {@link #appResumeKey()}), so that opening it
+     * again offers to resume; forgotten once it's watched (in its last minute, or last 5 %) or barely begun.
+     */
+    private void rememberForApp(long positionMs) {
+        final String key = appResumeKey();
+        if (key == null || player == null || !player.isCurrentMediaItemSeekable()) {
+            return;
+        }
+        final long duration = player.getDuration();
+        final boolean watched = player.getPlaybackState() == Player.STATE_ENDED
+                || (duration != C.TIME_UNSET && duration > 0 && duration - positionMs < Math.max(60_000L, duration / 20));
+        if (watched || positionMs < 10_000) {
+            AppResume.remove(this, key);
+        } else {
+            AppResume.put(this, key, positionMs);
         }
     }
 
@@ -9251,6 +9327,9 @@ public class PlayerActivity extends Activity {
         final String type = intent.getType();
         sessionIntent = intent;
         resetApiAccess();
+        // (opened again: resume or not is decided again, even for the same link)
+        resumeSettledUri = null;
+        appResumeKeyFor = null;
         final Uri uri = intent.getData();
         if (SubtitleUtils.isSubtitle(uri, type)) {
             handleSubtitles(uri);
