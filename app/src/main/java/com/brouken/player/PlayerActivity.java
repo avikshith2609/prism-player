@@ -7627,7 +7627,7 @@ public class PlayerActivity extends Activity {
             return null;
         }
         // (worked out once per video: the name can be refined later, from the stream)
-        if (appResumeKeyFor != null && appResumeKeyFor.equals(mPrefs.mediaUri) && appResumeKeyFor == mPrefs.mediaUri) {
+        if (appResumeKeyFor != null && appResumeKeyFor.equals(mPrefs.mediaUri)) {
             return appResumeKey;
         }
         appResumeKeyFor = mPrefs.mediaUri;
