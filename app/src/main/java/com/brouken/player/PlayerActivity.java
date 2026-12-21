@@ -4987,6 +4987,8 @@ public class PlayerActivity extends Activity {
 
         @Override
         public void onRenderedFirstFrame() {
+            // (for the glass too, where frames aren't reported one by one: tunneled playback)
+            playerView.postDelayed(glassVideoShown, 100);
             // (with a still up, it goes when the video reaches the still's frame, see onVideoFrameShown)
             if (stillTargetUs == C.TIME_UNSET) {
                 hideResumeStill();
