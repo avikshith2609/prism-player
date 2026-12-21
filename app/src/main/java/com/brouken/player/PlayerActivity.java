@@ -7609,18 +7609,17 @@ public class PlayerActivity extends Activity {
         final boolean ownMemory = !apiAccess && !apiAccessPartial;
         final boolean appAsks = playlist != null && Boolean.TRUE.equals(playlist.askResume);
         if (!ownMemory && !appAsks) {
-            // Opened by another app (Nuvio): when it sent where to start, that's its choice; when it
-            // didn't, where this episode or film was left the last time it was played here
-            if (saved >= 10_000) {
-                return;
+            // Opened by another app (Nuvio): where it sent it to start, or else where this episode or
+            // film was left the last time it played here; asked about like any video (as set)
+            if (saved < 10_000) {
+                final String key = appResumeKey();
+                final long remembered = key != null ? AppResume.get(this, key) : 0L;
+                if (remembered < 10_000) {
+                    return;
+                }
+                saved = remembered;
+                mPrefs.updatePosition(remembered);
             }
-            final String key = appResumeKey();
-            final long remembered = key != null ? AppResume.get(this, key) : 0L;
-            if (remembered < 10_000) {
-                return;
-            }
-            saved = remembered;
-            mPrefs.updatePosition(remembered);
         } else if (saved < 10_000) {
             return;
         }
