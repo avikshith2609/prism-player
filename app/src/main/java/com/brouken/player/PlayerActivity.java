@@ -976,7 +976,11 @@ public class PlayerActivity extends Activity {
     private volatile boolean videoPlaying;
     private final Runnable stillReached = this::hideResumeStill;
 
+    /** {@link #glassVideoShown} is waiting to run (posted once, never pushed back). */
+    private final java.util.concurrent.atomic.AtomicBoolean glassSignalPosted = new java.util.concurrent.atomic.AtomicBoolean();
+
     private final Runnable glassVideoShown = () -> {
+        glassSignalPosted.set(false);
         final GlassBackdrop backdrop = GlassBackdrop.current();
         if (backdrop != null) {
             backdrop.videoFrameShown();
@@ -989,8 +993,11 @@ public class PlayerActivity extends Activity {
         final GlassBackdrop backdrop = GlassBackdrop.current();
         if (backdrop != null && !backdrop.isVideoShown()) {
             final long waitMs = Math.max(0L, Math.min(500L, (releaseTimeNs - System.nanoTime()) / 1_000_000L));
-            playerView.removeCallbacks(glassVideoShown);
-            playerView.postDelayed(glassVideoShown, waitMs + 40);
+            // (once: reposting it on every frame, as before, pushed it back for as long as the video
+            // played, so the glass and the ambient light got no copies at all while it played)
+            if (glassSignalPosted.compareAndSet(false, true)) {
+                playerView.postDelayed(glassVideoShown, waitMs + 40);
+            }
         }
         synchronized (shownFrameLock) {
             shownFramePts[shownFrameNext] = presentationTimeUs;
