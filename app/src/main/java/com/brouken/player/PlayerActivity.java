@@ -8387,7 +8387,7 @@ public class PlayerActivity extends Activity {
         }
         ambientView.setVideoView(playerView.getVideoSurfaceView());
         ambientView.setBarsListener((vertical, horizontal) -> updateAmbientShape());
-        ambientView.configure(currentAmbientMode(), mPrefs.ambientBrightness, mPrefs.ambientReach,
+        ambientView.configure(currentAmbientMode(), mPrefs.ambientBrightnessFor(ambientBigScreen()), mPrefs.ambientReach,
                 mPrefs.ambientAnywhere());
         applySubtitleHalo();
     }
@@ -8647,12 +8647,29 @@ public class PlayerActivity extends Activity {
         showControlsPopup(popup, anchor);
     }
 
+    /**
+     * Playing on a TV or a projector (an Android TV device), or on another screen than the device's own
+     * (an external display): the ambient light has its own brightness there, brighter by default, as the
+     * light falls on a screen that's never really black.
+     */
+    private boolean ambientBigScreen() {
+        if (Utils.isTvBox(this)) {
+            return true;
+        }
+        final android.view.Display display = Build.VERSION.SDK_INT >= 30 ? getDisplay() : getWindowManager().getDefaultDisplay();
+        return display != null && display.getDisplayId() != android.view.Display.DEFAULT_DISPLAY;
+    }
+
     private void showAmbientPopup(View anchor) {
         final ControlsPopup popup = new ControlsPopup(this);
         popup.addHeader(getString(R.string.ambient_settings));
-        popup.addStepper(getString(R.string.ambient_brightness), mPrefs.ambientBrightness + "%", direction -> {
-            final int value = direction == 0 ? 80 : Math.max(10, Math.min(100, mPrefs.ambientBrightness + (Math.abs(direction) >= 10 ? 20 : 10) * Integer.signum(direction)));
-            mPrefs.setAmbient(mPrefs.ambientMode, value, mPrefs.ambientReach);
+        final boolean big = ambientBigScreen();
+        popup.addStepper(getString(big ? R.string.ambient_brightness_big : R.string.ambient_brightness),
+                mPrefs.ambientBrightnessFor(big) + "%", direction -> {
+            final int now = mPrefs.ambientBrightnessFor(big);
+            final int value = direction == 0 ? (big ? Prefs.AMBIENT_BRIGHTNESS_BIG_DEFAULT : 80)
+                    : Math.max(10, Math.min(200, now + (Math.abs(direction) >= 10 ? 20 : 10) * Integer.signum(direction)));
+            mPrefs.setAmbientBrightness(big, value);
             setupAmbientLight();
             return value + "%";
         });

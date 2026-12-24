@@ -224,6 +224,14 @@ public final class AmbientLightView extends FrameLayout {
         this.mode = mode == null ? OFF : mode;
         // (a perceptual curve: 60 % is clearly there, 100 % is the colours at full strength)
         this.brightness = (float) Math.pow(Math.max(0.05f, Math.min(1f, brightnessPercent / 100f)), 0.6);
+        // Over 100 % (up to 200 %): the colours themselves made brighter, for a projector or a TV, where
+        // the light falls on a screen that's never black and a dark scene's glow is lost otherwise
+        final float gain = Math.max(1f, Math.min(2f, brightnessPercent / 100f));
+        filter.setColorFilter(gain > 1.001f ? new android.graphics.ColorMatrixColorFilter(new float[]{
+                gain, 0, 0, 0, 0,
+                0, gain, 0, 0, 0,
+                0, 0, gain, 0, 0,
+                0, 0, 0, 1, 0}) : null);
         this.reach = Math.max(0.1f, Math.min(1f, reachPercent / 100f));
         if (OFF.equals(this.mode)) {
             haveSmooth = false;

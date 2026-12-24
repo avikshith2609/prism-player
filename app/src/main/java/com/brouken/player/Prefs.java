@@ -77,6 +77,9 @@ class Prefs {
     private static final String PREF_KEY_AMBIENT = "ambientMode";
     private static final String PREF_KEY_AMBIENT_BRIGHTNESS = "ambientBrightness";
     private static final String PREF_KEY_AMBIENT_REACH = "ambientReach";
+    private static final String PREF_KEY_AMBIENT_BRIGHTNESS_BIG = "ambientBrightness.bigScreen";
+    /** The ambient light's brightness on a TV, a projector or another screen than the device's own. */
+    public static final int AMBIENT_BRIGHTNESS_BIG_DEFAULT = 140;
     private static final String PREF_KEY_UPSCALE = "upscale";
     private static final String PREF_KEY_UPSCALE_QUALITY = "upscaleQuality";
     private static final String PREF_KEY_UPSCALE_MODEL = "upscaleModel";
@@ -194,6 +197,7 @@ class Prefs {
     public String ambientMode = "off";
     public int ambientBrightness = 80;
     public int ambientReach = 70;
+    public int ambientBrightnessBig = AMBIENT_BRIGHTNESS_BIG_DEFAULT;
     /** AI upscaling: "auto" (videos under 4K that aren't Dolby Vision, on a bigger screen) or "off". */
     public String upscale = "auto";
     /** "standard" (FSRCNNX 8, Anime4K M) or "high" (FSRCNNX 16, Anime4K VL). */
@@ -375,6 +379,7 @@ class Prefs {
         ambientMode = com.brouken.player.picture.AmbientLightView.normalise(mSharedPreferences.getString(PREF_KEY_AMBIENT, "off"));
         ambientBrightness = mSharedPreferences.getInt(PREF_KEY_AMBIENT_BRIGHTNESS, 80);
         ambientReach = mSharedPreferences.getInt(PREF_KEY_AMBIENT_REACH, 70);
+        ambientBrightnessBig = mSharedPreferences.getInt(PREF_KEY_AMBIENT_BRIGHTNESS_BIG, AMBIENT_BRIGHTNESS_BIG_DEFAULT);
         upscale = mSharedPreferences.getString(PREF_KEY_UPSCALE, "auto");
         upscaleQuality = mSharedPreferences.getString(PREF_KEY_UPSCALE_QUALITY, "standard");
         if (!mSharedPreferences.getBoolean(PREF_KEY_UPSCALE_QUALITY + ".standardOnce", false)) {
@@ -855,6 +860,20 @@ class Prefs {
             }
         }
         return false;
+    }
+
+    public int ambientBrightnessFor(boolean bigScreen) {
+        return bigScreen ? ambientBrightnessBig : ambientBrightness;
+    }
+
+    public void setAmbientBrightness(boolean bigScreen, int brightness) {
+        if (bigScreen) {
+            ambientBrightnessBig = brightness;
+            mSharedPreferences.edit().putInt(PREF_KEY_AMBIENT_BRIGHTNESS_BIG, brightness).apply();
+        } else {
+            ambientBrightness = brightness;
+            mSharedPreferences.edit().putInt(PREF_KEY_AMBIENT_BRIGHTNESS, brightness).apply();
+        }
     }
 
     public void setAmbient(String mode, int brightness, int reach) {

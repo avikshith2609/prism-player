@@ -361,6 +361,7 @@
     <string name="ambient_mirror">Mirror</string>
     <string name="ambient_mirror_detail">The picture reflected, as on glass</string>
     <string name="ambient_brightness">Brightness</string>
+    <string name="ambient_brightness_big">Brightness on this TV or projector</string>
     <string name="ambient_reach">Reach</string>
     <string name="ambient_landscape">Landscape</string>
     <string name="ambient_portrait">Portrait</string>
