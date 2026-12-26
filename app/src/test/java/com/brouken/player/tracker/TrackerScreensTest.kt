@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.RenderNode
 import android.net.Uri
 import android.os.Looper
 import android.view.View
@@ -114,7 +115,7 @@ class TrackerScreensTest {
         dump("$name search", activity)
         controller.pause().stop().destroy()
 
-        for (id in listOf("tv:tt0000011", "movie:tt0000001")) {
+        for (id in listOf("tv:tt99999911", "movie:tt99999901")) {
             val title = Robolectric.buildActivity(TitleActivity::class.java, Intent().putExtra(TitleActivity.EXTRA_ID, id)).setup()
             settle(title.get())
             until { layout(title.get()); texts(title.get()).any { it.text.toString() == "About" } }
@@ -171,6 +172,12 @@ class TrackerScreensTest {
     private fun dump(name: String, activity: Activity) {
         val root = activity.window.decorView
         root.draw(Canvas(Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)))
+        // As on a device too, where the bars' glass blurs what's under it
+        root.viewTreeObserver.dispatchOnPreDraw()
+        val node = RenderNode("page")
+        node.setPosition(0, 0, root.width, root.height)
+        root.draw(node.beginRecording(root.width, root.height))
+        node.endRecording()
         val density = activity.resources.displayMetrics.density
         println("PAGE $name")
         val at = IntArray(2)
@@ -196,7 +203,7 @@ class TrackerScreensTest {
     private fun day(offset: Int) = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date(System.currentTimeMillis() + offset * 86_400_000L)) + "T12:00:00Z"
 
     private fun title(type: String, n: Int, name: String, release: Int, added: Int) = JSONObject()
-        .put("type", type).put("tmdb", 100 + n).put("imdb", "tt%07d".format(Locale.ROOT, n)).put("title", name)
+        .put("type", type).put("tmdb", 100 + n).put("imdb", "tt${99999900 + n}").put("title", name)
         .put("release_date", day(release)).put("addedDate", day(added)).put("genres", JSONArray(listOf("Drama"))).put("runtime", 45)
 
     /** A show whose episodes aired on [airs] (days from today), the first [watched] of them watched on day [on]. */

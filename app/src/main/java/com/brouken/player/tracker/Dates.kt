@@ -35,11 +35,11 @@ object Dates {
 
     private fun pattern(skeleton: String) = DateFormat.getBestDateTimePattern(Locale.getDefault(), skeleton)
 
-    /** "Fri 9 Jan" (with the year when it isn't this one). */
+    /** "Fri 9 Jan" (with the year only when it could be mistaken for another one's). */
     fun day(date: String?): String {
         val day = parse(date) ?: return ""
-        val thisYear = Calendar.getInstance().get(Calendar.YEAR) == day.get(Calendar.YEAR)
-        return SimpleDateFormat(pattern(if (thisYear) "EEEdMMM" else "EEEdMMMyyyy"), Locale.getDefault()).format(day.time)
+        val near = (daysFromToday(date) ?: 0) in -180..300
+        return SimpleDateFormat(pattern(if (near) "EEEdMMM" else "EEEdMMMyyyy"), Locale.getDefault()).format(day.time)
     }
 
     /** "9 Jan 2027". */

@@ -495,9 +495,14 @@ class TitleActivity : Activity() {
         actions.removeAllViews()
         val t = title ?: return
         val e = entry
-        fun add(view: View) = actions.addView(view, LinearLayout.LayoutParams(0, -2, 1f).apply {
-            if (actions.childCount > 0) marginStart = ui.dp(10)
-        })
+        // (side by side across a phone; their own size on a tablet)
+        val wide = resources.configuration.screenWidthDp >= 600
+        fun add(view: TextView) {
+            if (wide) view.minWidth = ui.dp(210)
+            actions.addView(view, LinearLayout.LayoutParams(if (wide) -2 else 0, -2, if (wide) 0f else 1f).apply {
+                if (actions.childCount > 0) marginStart = ui.dp(10)
+            })
+        }
         if (!t.isShow) {
             when (e?.list) {
                 null, TrackerStore.DROPPED -> {
@@ -530,11 +535,15 @@ class TitleActivity : Activity() {
                 })
             }
             else -> {
-                val s = summary()
-                if (s?.next != null) {
-                    add(ui.button(getString(R.string.tracker_mark_episode, s.next.label), true, R.drawable.tracker_check) { markNext(s) })
-                } else if (watched.isEmpty() && episodes.any { it.season > 0 }) {
-                    add(ui.button(getString(R.string.tracker_watched_all), false, R.drawable.tracker_check) { markAll() })
+                // (the next episode is ticked off right below)
+                if (watched.isEmpty()) {
+                    if (episodes.any { it.season > 0 }) add(ui.button(getString(R.string.tracker_watched_all), false, R.drawable.tracker_check) { markAll() })
+                    add(ui.button(getString(R.string.tracker_on_watchlist), false, R.drawable.tracker_check) {
+                        confirmRemove { Library.remove(e!!.title.id) }
+                    })
+                } else if (summary()?.state != State.COMPLETED) {
+                    add(ui.button(getString(R.string.tracker_put_on_hold), false) { Library.setList(e!!.title.id, TrackerStore.HOLD) })
+                    add(ui.button(getString(R.string.tracker_stop_watching), false) { Library.setList(e!!.title.id, TrackerStore.DROPPED) })
                 }
             }
         }

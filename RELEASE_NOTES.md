@@ -1,4 +1,14 @@
 ### What's new
+- **Prism Player is now a TV and movie tracker too:** it opens on your shows and movies, in the look of Samsung's own apps (light or dark with the tablet), with the glass kept for the floating bars. The player itself is the same as before; its files page is the *Files* tab. On a TV it still opens on the files page.
+  - *Bring your library in:* *⋮ → Import library* reads Sofa Time's export (the zip as it is). Anything you've watched comes off the watchlist, which Sofa Time didn't do (Memento stayed under "Movies to watch").
+  - *Shows:* Watching, Upcoming, Watchlist, Completed and Stopped. Watching has what you've watched lately (the last three months), what's new this week, and what you haven't watched in a while; tick an episode off right there, with an Undo.
+  - *Movies:* Watchlist, Upcoming (not out yet) and Watched, with the day you watched each.
+  - *Calendar:* the month's episodes and movie releases, from what you follow.
+  - *Search:* movies, TV shows and anime, from TMDB with your free key (movies and TV shows without one).
+  - *A page for each title:* IMDb, Rotten Tomatoes critics and audience scores, its seasons with every episode to tick off (hold one to mark everything up to it), on hold, stopped, and so on. The audience score needs a free MDBList key.
+  - *Take it out:* *⋮ → Export library* saves everything to a zip, which Prism Player reads back.
+- **Picture-in-picture: the middle button no longer flashes** from pause to play and back on every 10-second skip.
+- **Files page:** Back goes up a folder on Android 13 and later, instead of closing the page.
 - **Widgets' timeline in white:** the bar is white (dark on a light widget), not the system's pink accent.
 - **Nuvio episodes resume where you stopped, and ask:** opening an episode again from Nuvio while Prism Player was still in the background played on at once (from where Nuvio last heard, which can be behind), which also took the *Resume / Start over* question away. Now Prism Player uses where you actually stopped in it, and always asks first (per *Settings → A video you started before*).
 - **Widgets, from your notes:**

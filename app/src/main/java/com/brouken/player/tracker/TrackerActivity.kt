@@ -1249,8 +1249,9 @@ class TrackerActivity : Activity() {
             episode.text = if (next != null) episodeLine(next) else ""
             val parts = ArrayList<String>()
             parts += resources.getQuantityString(R.plurals.tracker_left, s.left, s.left)
-            Dates.duration(this, s.minutesLeft).takeIf { it.isNotEmpty() }?.let { parts += it }
+            // (how long it takes, or how long it's been)
             if (row.faded && s.lastWatchedAt > 0) parts += getString(R.string.tracker_last_watched, Dates.ago(this, s.lastWatchedAt))
+            else Dates.duration(this, s.minutesLeft).takeIf { it.isNotEmpty() }?.let { parts += it }
             left.text = parts.joinToString(" · ")
             val fresh = next?.airDate?.let { Dates.daysFromToday(it) }?.let { it in -7..0 } == true
             badge.text = getString(R.string.tracker_new)
@@ -1286,7 +1287,7 @@ class TrackerActivity : Activity() {
         date.gravity = Gravity.END
         val relative = ui.text(12.5f, ui.secondary, ui.regular)
         relative.gravity = Gravity.END
-        right.addView(date)
+        right.addView(date, LinearLayout.LayoutParams(-2, -2))
         right.addView(relative, LinearLayout.LayoutParams(-2, -2).apply { topMargin = ui.dp(4) })
         row.addView(right)
         val check = ui.checkCircle(true, 30)
