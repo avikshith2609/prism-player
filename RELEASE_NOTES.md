@@ -1,4 +1,14 @@
 ### What's new
+- **The tracker, from your notes:**
+  - *Less empty space, smaller tiles:* the title sits at the top with the tabs right under it (beside it once you scroll), and the shows you're watching are four to a row on a tablet held upright, each a picture with its episode and tick on frosted glass.
+  - *Calendar:* it opens at the top, on the month. On a tablet each day shows the posters of what's out; tap a day for just that day. Below, today and what's coming come before what's been.
+  - *Search forgives slips:* "fools night" finds Fool Night. What's in your library comes first, at once.
+  - *A title's page:* the scores and buttons are beside the poster, and there are trailers (played right there, in YouTube's player), the cast and more like it, for movies, shows and anime.
+- **For you:** Search, with nothing typed, recommends what to watch next, from what you've watched, how lately, your ratings and what you gave up on, and says which titles led to it. Hold one for *Not interested*. It's worked out on your device from TMDB's recommendations.
+- **AI picks (optional):** with a free Gemini key (*Settings → Gemini API key*), an AI chooses from your history and says why, and you can ask it for something ("a slow crime show") in the search field. The titles you've watched, with their dates and ratings, are sent to Google for it; without a key, nothing is.
+- **Files in the same look, and a way out of it:** the bar at the bottom is there too. It has the video you watched last, your next episodes, the newest videos on the device and your network places.
+- **Liquid glass throughout, on One UI's cards:** the bars, tabs, buttons and menus bend and blur what's under them, and the cards catch the light at their edges. The player is as it was.
+- **Colors:** *⋮ → Colors* has *Blue (default)* and *Sand*, One UI's sand palette, for the whole app but the player.
 - **Prism Player is now a TV and movie tracker too:** it opens on your shows and movies, in the look of Samsung's own apps (light or dark with the tablet), with the glass kept for the floating bars. The player itself is the same as before; its files page is the *Files* tab. On a TV it still opens on the files page.
   - *Bring your library in:* *⋮ → Import library* reads Sofa Time's export (the zip as it is). Anything you've watched comes off the watchlist, which Sofa Time didn't do (Memento stayed under "Movies to watch").
   - *Shows:* Watching, Upcoming, Watchlist, Completed and Stopped. Watching has what you've watched lately (the last three months), what's new this week, and what you haven't watched in a while; tick an episode off right there, with an Undo.

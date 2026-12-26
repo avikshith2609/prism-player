@@ -19,6 +19,7 @@ import android.widget.TextView
 import androidx.preference.PreferenceManager
 import androidx.recyclerview.widget.RecyclerView
 import com.brouken.player.FilesActivity
+import com.brouken.player.SettingsActivity
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -167,6 +168,11 @@ class TrackerScreensTest {
         assertEquals(TrackerActivity.TAB_MOVIES, next.getIntExtra(TrackerActivity.EXTRA_TAB, -1))
         assertTrue("Files gives way to the tab", files.get().isFinishing)
         files.pause().stop().destroy()
+
+        val settings = Robolectric.buildActivity(SettingsActivity::class.java, Intent().putExtra("scrollTo", AiPicks.KEY)).setup()
+        settle(settings.get())
+        dump("$name settings", settings.get())
+        settings.pause().stop().destroy()
 
         for (id in listOf("tv:tt99999911", "movie:tt99999901")) {
             val title = Robolectric.buildActivity(TitleActivity::class.java, Intent().putExtra(TitleActivity.EXTRA_ID, id)).setup()

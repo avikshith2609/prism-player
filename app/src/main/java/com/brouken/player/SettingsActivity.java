@@ -38,6 +38,10 @@ public class SettingsActivity extends AppCompatActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        // (before anything touches the window, which takes its background from the theme)
+        if (com.brouken.player.tracker.Look.isSand(this)) {
+            setTheme(R.style.Theme_Prism_Settings_Sand);
+        }
 
         if (Build.VERSION.SDK_INT >= 29) {
             getWindow().getDecorView().setSystemUiVisibility(
@@ -56,9 +60,6 @@ public class SettingsActivity extends AppCompatActivity {
             }
         }
 
-        if (com.brouken.player.tracker.Look.isSand(this)) {
-            setTheme(R.style.Theme_Prism_Settings_Sand);
-        }
         super.onCreate(savedInstanceState);
 
         setContentView(R.layout.settings_activity);
