@@ -1,4 +1,5 @@
 ### What's new
+- **Widgets' timeline in your wallpaper's colors:** the bar now takes a soft tone from the wallpaper (a sand or slate with yours) instead of the system's accent color.
 - **Nuvio episodes resume where you stopped, and ask:** opening an episode again from Nuvio while Prism Player was still in the background played on at once (from where Nuvio last heard, which can be behind), which also took the *Resume / Start over* question away. Now Prism Player uses where you actually stopped in it, and always asks first (per *Settings → A video you started before*).
 - **Widgets, from your notes:**
   - *Video widget with Prism Player:* a video playing in Prism Player (from Nuvio too) now shows a frame of it, as YouTube shows its thumbnail, refreshed every minute while it plays and as it pauses. An HDR video gets a Continue watching picture this way as well.

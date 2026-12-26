@@ -63,22 +63,22 @@ public final class WidgetLook {
     public Palettes palettes(Context context) {
         final WallpaperColors colors = wallpaperColors(context);
         if (!visible) {
-            final Palette palette = Palette.onWallpaper(context, wantsDarkText(colors));
+            final Palette palette = Palette.onWallpaper(context, wantsDarkText(colors), colors);
             return new Palettes(palette, palette);
         }
         final Float wallpaper = colors != null && Build.VERSION.SDK_INT >= 27
                 ? brightness(colors.getPrimaryColor().toArgb()) : null;
         switch (background) {
             case WHITE: {
-                final Palette palette = Palette.of(context, false, alpha(), wallpaper);
+                final Palette palette = Palette.of(context, false, alpha(), wallpaper, colors);
                 return new Palettes(palette, palette);
             }
             case BLACK: {
-                final Palette palette = Palette.of(context, true, alpha(), wallpaper);
+                final Palette palette = Palette.of(context, true, alpha(), wallpaper, colors);
                 return new Palettes(palette, palette);
             }
             default:
-                return new Palettes(Palette.of(context, false, alpha(), wallpaper), Palette.of(context, true, alpha(), wallpaper));
+                return new Palettes(Palette.of(context, false, alpha(), wallpaper, colors), Palette.of(context, true, alpha(), wallpaper, colors));
         }
     }
 
@@ -167,13 +167,13 @@ public final class WidgetLook {
         }
 
         /** Without a background. */
-        static Palette onWallpaper(Context context, boolean darkText) {
+        static Palette onWallpaper(Context context, boolean darkText, WallpaperColors colors) {
             final int text = darkText ? Color.rgb(1, 1, 2) : Color.WHITE;
             return new Palette(Color.TRANSPARENT, text, withAlpha(text, darkText ? 0xC0 : 0xE0),
-                    withAlpha(text, darkText ? 0x26 : 0x4D), accent(context, !darkText), !darkText);
+                    withAlpha(text, darkText ? 0x26 : 0x4D), accent(context, !darkText, colors), !darkText);
         }
 
-        static Palette of(Context context, boolean dark, int alpha, Float wallpaper) {
+        static Palette of(Context context, boolean dark, int alpha, Float wallpaper, WallpaperColors colors) {
             final int tint = dark ? Color.BLACK : Color.WHITE;
             final int background = alpha < 255 ? withAlpha(tint, alpha) : dark ? Color.BLACK : Color.rgb(0xFC, 0xFC, 0xFF);
             // The text goes by what's behind it: with a very see-through background that's mostly the wallpaper
@@ -182,11 +182,22 @@ public final class WidgetLook {
             final boolean lightText = behind * part + (wallpaper != null ? wallpaper : behind) * (1 - part) < 0.5f;
             final int text = lightText ? Color.WHITE : Color.rgb(1, 1, 2);
             return new Palette(background, text, withAlpha(text, lightText ? 0xB8 : 0x9E),
-                    withAlpha(text, lightText ? 0x33 : 0x1A), accent(context, lightText), false);
+                    withAlpha(text, lightText ? 0x33 : 0x1A), accent(context, lightText, colors), false);
         }
 
-        /** The device's own color palette, or Samsung's blue where there's none. */
-        private static int accent(Context context, boolean onDark) {
+        /**
+         * The timeline's color, from the wallpaper: its main color, muted to a soft tone (sand, slate...)
+         * that sits with it, light over a dark widget and deeper over a light one. Without the wallpaper's
+         * colors, the device's own palette, or Samsung's blue.
+         */
+        private static int accent(Context context, boolean onDark, WallpaperColors colors) {
+            if (colors != null && Build.VERSION.SDK_INT >= 27) {
+                final float[] hsv = new float[3];
+                Color.colorToHSV(colors.getPrimaryColor().toArgb(), hsv);
+                hsv[1] = Math.max(0.12f, Math.min(0.26f, hsv[1]));
+                hsv[2] = onDark ? 0.80f : 0.46f;
+                return Color.HSVToColor(hsv);
+            }
             if (Build.VERSION.SDK_INT >= 31) {
                 return context.getColor(onDark ? android.R.color.system_accent1_200 : android.R.color.system_accent1_600);
             }
