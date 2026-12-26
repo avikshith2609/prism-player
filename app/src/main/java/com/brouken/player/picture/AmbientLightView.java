@@ -108,10 +108,22 @@ public final class AmbientLightView extends FrameLayout {
     private final float[] bar = new float[4];
     private final float[] pendingBar = {-1f, -1f, -1f, -1f};
     private final int[] pendingCount = new int[4];
+    /**
+     * The largest bars this video has shown in a bright picture with a crisp edge: a bar may always grow
+     * back to that, in a dark scene too (a film's bars don't change; before, a bar that shrank for a
+     * moment stayed short through every dark scene after, leaving a black band between light and picture).
+     */
+    private final float[] knownBar = new float[4];
     /** How much larger one side's bar may be than the other's (a dark sky above isn't a bar). */
     private static final float BAR_UNEVEN = 0.03f;
     /** The picture just inside a bar is this bright at least (of 255, on average) for the bar to grow to it. */
     private static final float CRISP = 16f;
+    /**
+     * In a dark scene: the picture just inside both bars at least this lit, right after pure black, and
+     * the two the same size: a film's own bars (a black ceiling and floor of the same height with light
+     * right after both is very rare).
+     */
+    private static final float CRISP_DARK = 10f;
     private boolean barsSeen;
     private long lastDetect;
     private int[] line = new int[0];
@@ -190,6 +202,7 @@ public final class AmbientLightView extends FrameLayout {
         final boolean had = bar[TOP] + bar[BOTTOM] + bar[LEFT] + bar[RIGHT] > 0;
         for (int side = 0; side < 4; side++) {
             bar[side] = 0f;
+            knownBar[side] = 0f;
             pendingBar[side] = -1f;
             pendingCount[side] = 0;
         }
@@ -442,13 +455,16 @@ public final class AmbientLightView extends FrameLayout {
                     ? bottom + barPart(rowMean(frame, h - 1 - bottom, w), bottomInside) : bottom;
             final float pair = Math.min(topEdge, bottomEdge);
             if (pair < h * MIN_BAR) {
-                settle(TOP, 0f, bright, false);
-                settle(BOTTOM, 0f, bright, false);
+                settle(TOP, 0f, bright, false, false, false);
+                settle(BOTTOM, 0f, bright, false, false, false);
             } else {
                 // (one side a little larger than the other only up to a crisp edge, and only for real bars)
                 final float uneven = Math.min(h * BAR_UNEVEN, pair * 0.2f);
-                settle(TOP, Math.min(topEdge, pair + uneven) / h, bright && topInside >= CRISP, topEdge > pair + 0.5f);
-                settle(BOTTOM, Math.min(bottomEdge, pair + uneven) / h, bright && bottomInside >= CRISP, bottomEdge > pair + 0.5f);
+                final boolean paired = Math.abs(topEdge - bottomEdge) <= 1f && topInside >= CRISP_DARK && bottomInside >= CRISP_DARK;
+                settle(TOP, Math.min(topEdge, pair + uneven) / h, bright && topInside >= CRISP, topEdge > pair + 0.5f,
+                        paired, topInside >= CRISP_DARK);
+                settle(BOTTOM, Math.min(bottomEdge, pair + uneven) / h, bright && bottomInside >= CRISP, bottomEdge > pair + 0.5f,
+                        paired, bottomInside >= CRISP_DARK);
             }
         }
         if (left < maxCols || right < maxCols) {
@@ -459,12 +475,15 @@ public final class AmbientLightView extends FrameLayout {
                     ? right + barPart(columnMean(frame, w - 1 - right, h), rightInside) : right;
             final float pair = Math.min(leftEdge, rightEdge);
             if (pair < w * MIN_BAR) {
-                settle(LEFT, 0f, bright, false);
-                settle(RIGHT, 0f, bright, false);
+                settle(LEFT, 0f, bright, false, false, false);
+                settle(RIGHT, 0f, bright, false, false, false);
             } else {
                 final float uneven = Math.min(w * BAR_UNEVEN, pair * 0.2f);
-                settle(LEFT, Math.min(leftEdge, pair + uneven) / w, bright && leftInside >= CRISP, leftEdge > pair + 0.5f);
-                settle(RIGHT, Math.min(rightEdge, pair + uneven) / w, bright && rightInside >= CRISP, rightEdge > pair + 0.5f);
+                final boolean paired = Math.abs(leftEdge - rightEdge) <= 1f && leftInside >= CRISP_DARK && rightInside >= CRISP_DARK;
+                settle(LEFT, Math.min(leftEdge, pair + uneven) / w, bright && leftInside >= CRISP, leftEdge > pair + 0.5f,
+                        paired, leftInside >= CRISP_DARK);
+                settle(RIGHT, Math.min(rightEdge, pair + uneven) / w, bright && rightInside >= CRISP, rightEdge > pair + 0.5f,
+                        paired, rightInside >= CRISP_DARK);
             }
         }
         barsSeen = true;
@@ -478,7 +497,7 @@ public final class AmbientLightView extends FrameLayout {
      * @param uneven the reading is larger than the other side's: a real bar is like that through the
      *               whole film, a black ceiling only for a shot, so it has to hold far longer (~10 s)
      */
-    private void settle(int side, float reading, boolean mayGrow, boolean uneven) {
+    private void settle(int side, float reading, boolean mayGrow, boolean uneven, boolean pairedDark, boolean edge) {
         final float current = bar[side];
         final float value = reading < MIN_BAR ? 0f : reading;
         if (value <= current + 0.004f) {
@@ -488,8 +507,10 @@ public final class AmbientLightView extends FrameLayout {
             }
             return;
         }
-        if (!mayGrow) {
-            // (a dark picture: its black edges are no reason for a larger bar)
+        // In a dark scene, only back to a size this video's bars have had, or to two even bars with
+        // light right after both (see CRISP_DARK); otherwise its black edges are no reason for a larger bar
+        final boolean known = mayGrow || (edge && value <= knownBar[side] + 0.006f) || (pairedDark && !uneven);
+        if (!known) {
             return;
         }
         float pending = pendingBar[side];
@@ -508,6 +529,9 @@ public final class AmbientLightView extends FrameLayout {
         pendingCount[side] = count;
         if (accept) {
             bar[side] = pending;
+            if (mayGrow) {
+                knownBar[side] = Math.max(knownBar[side], pending);
+            }
         }
     }
 
