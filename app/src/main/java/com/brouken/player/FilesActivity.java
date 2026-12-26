@@ -592,7 +592,7 @@ public class FilesActivity extends Activity {
                 entry.menu = () -> favoriteMenu(favorite.name, favorite.uri, favorite.folder);
                 stars.add(row(entry, false));
             }
-            grid(content, stars, columns(300, 1));
+            grid(content, stars, Math.min(columns(300, 1), stars.size()));
         }
 
         heading(getString(R.string.home_network));
@@ -609,7 +609,7 @@ public class FilesActivity extends Activity {
         final Entry add = new Entry(getString(R.string.home_add_server), getString(R.string.files_add_detail), R.drawable.ncp_home_add, null, false);
         add.open = () -> askServer(null);
         network.add(row(add, false));
-        grid(content, network, columns(300, 1));
+        grid(content, network, Math.min(columns(300, 1), network.size()));
     }
 
     private static final int GAP = 12;
@@ -627,7 +627,7 @@ public class FilesActivity extends Activity {
             final LinearLayout line = new LinearLayout(this);
             line.setClipChildren(false);
             for (int j = 0; j < columns; j++) {
-                final View view = i + j < views.size() ? views.get(i + j) : new View(this);
+                final View view = i + j < views.size() ? views.get(i + j) : new android.widget.Space(this);
                 // (all of a line match its tallest, the empty places too: one that didn't would set the line's height)
                 final ViewGroup.LayoutParams own = views.get(i).getLayoutParams();
                 final LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0,

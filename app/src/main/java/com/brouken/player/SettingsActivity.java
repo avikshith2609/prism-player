@@ -335,7 +335,7 @@ public class SettingsActivity extends AppCompatActivity {
                     // MissingResourceException: Couldn't find 3-letter language code for zz
                     String key = locale.getISO3Language();
                     String language = locale.getDisplayLanguage();
-                    int length = language.offsetByCodePoints(0, 1);
+                    int length = language.isEmpty() ? 0 : language.offsetByCodePoints(0, 1);
                     if (!language.isEmpty()) {
                         language = language.substring(0, length).toUpperCase(locale) + language.substring(length);
                     }
