@@ -724,24 +724,50 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/update_paths" />
         </provider>
-        <!-- The start page: from the launcher, on phones and TVs -->
+        <!-- The front page: the shows and movies followed. In a task of its own: Back from a video an app
+             opened goes back to that app, not here -->
         <activity
+            android:name=".tracker.TrackerActivity"
+            android:configChanges="keyboard|keyboardHidden|navigation"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:taskAffinity="com.brouken.player.home"
+            android:theme="@style/Theme.Prism.Tracker"
+            android:windowSoftInputMode="stateHidden|adjustNothing" />
+        <activity
+            android:name=".tracker.TitleActivity"
+            android:configChanges="keyboard|keyboardHidden|navigation"
+            android:exported="false"
+            android:taskAffinity="com.brouken.player.home"
+            android:theme="@style/Theme.Prism.Tracker" />
+        <!-- The launcher's icon keeps the name it always had, so one on the home screen stays where it is -->
+        <activity-alias
             android:name=".HomeActivity"
+            android:exported="true"
+            android:targetActivity=".tracker.TrackerActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity-alias>
+        <!-- The player's start page (files, the network): a tab away on phones and tablets, the front page on a TV -->
+        <activity
+            android:name=".FilesActivity"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode"
             android:exported="true"
-            android:launchMode="singleTask"
+            android:launchMode="singleTop"
             android:taskAffinity="com.brouken.player.home"
             android:theme="@style/Theme.Player">
             <!-- (a task of its own: Back from a video an app opened goes back to that app, not here) -->
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
 
-                <category android:name="android.intent.category.LAUNCHER" />
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
-            <meta-data
-                android:name="android.app.shortcuts"
-                android:resource="@xml/shortcuts" />
         </activity>
         <activity
             android:name=".MediaStoreChooserActivity"

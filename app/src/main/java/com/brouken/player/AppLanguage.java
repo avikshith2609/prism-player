@@ -15,7 +15,7 @@ import java.util.Locale;
  * screens are built in it (attachBaseContext), and Android 13+ is told too, so its own per-app
  * language setting shows the same choice.
  */
-final class AppLanguage {
+public final class AppLanguage {
 
     static final String KEY = "appLanguage";
     /** The translations the app has (res/xml/locales_config.xml), as language tags. */
@@ -30,7 +30,7 @@ final class AppLanguage {
     }
 
     /** The context in the picked language (the device's when none is picked). */
-    static Context wrap(Context base) {
+    public static Context wrap(Context base) {
         final String tag = tag(base);
         if (tag.isEmpty()) {
             return base;

@@ -31,7 +31,7 @@ import android.widget.RemoteViews;
 
 import androidx.annotation.Nullable;
 
-import com.brouken.player.HomeActivity;
+import com.brouken.player.FilesActivity;
 import com.brouken.player.PlayerActivity;
 import com.brouken.player.R;
 
@@ -514,7 +514,7 @@ public final class PrismWidgets {
                 text = R.string.prism_widget_no_video;
                 views.setImageViewResource(R.id.prism_widget_icon, R.drawable.prism_widget_movie);
                 views.setOnClickPendingIntent(R.id.prism_widget_item,
-                        activity(new Intent(context, HomeActivity.class), 21));
+                        activity(new Intent(context, FilesActivity.class), 21));
             }
             color(views, R.id.prism_widget_icon, "setColorFilter", p -> p.secondary);
             text(views, R.id.prism_widget_title, context.getString(text), p -> p.secondary);
@@ -625,13 +625,13 @@ public final class PrismWidgets {
                 return now.open;
             }
             final Intent launch = context.getPackageManager().getLaunchIntentForPackage(now.packageName);
-            return activity(launch != null ? launch : new Intent(context, HomeActivity.class), 30 + kind);
+            return activity(launch != null ? launch : new Intent(context, FilesActivity.class), 30 + kind);
         }
 
         /** Prism Player's own video: on where it was left; one another app opened: that app, which has the link. */
         private PendingIntent resume(@Nullable WatchHistory.Entry entry) {
             if (entry == null) {
-                return activity(new Intent(context, HomeActivity.class), 40);
+                return activity(new Intent(context, FilesActivity.class), 40);
             }
             if (entry.own) {
                 return activity(new Intent(context, PlayerActivity.class), 41);
@@ -639,7 +639,7 @@ public final class PrismWidgets {
             Intent launch = entry.openedBy != null
                     ? context.getPackageManager().getLaunchIntentForPackage(entry.openedBy) : null;
             if (launch == null) {
-                launch = new Intent(context, HomeActivity.class);
+                launch = new Intent(context, FilesActivity.class);
             }
             return activity(launch, 42);
         }

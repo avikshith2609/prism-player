@@ -18,4 +18,6 @@
     <item name="ncp_loading_shade" type="id"/>
     <item name="ncp_loading_logo" type="id"/>
     <item name="ncp_loading_title" type="id"/>
+    <item name="tracker_image_job" type="id"/>
+    <item name="tracker_image_url" type="id"/>
 </resources>

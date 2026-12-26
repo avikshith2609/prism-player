@@ -81,7 +81,8 @@ object TitleLookup {
             .readTimeout(8, TimeUnit.SECONDS)
             .callTimeout(10, TimeUnit.SECONDS)
         cacheDir?.let { dir ->
-            builder.cache(okhttp3.Cache(dir, 40L * 1024 * 1024))
+            // (room for a whole library's posters)
+            builder.cache(okhttp3.Cache(dir, 200L * 1024 * 1024))
             builder.addNetworkInterceptor { chain ->
                 val response = chain.proceed(chain.request())
                 val image = response.header("Content-Type")?.startsWith("image/") == true

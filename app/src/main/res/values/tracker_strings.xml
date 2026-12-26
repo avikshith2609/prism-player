@@ -1,0 +1,195 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The tracker (shows and movies followed) -->
+<resources>
+    <!-- Tabs -->
+    <string name="tracker_tab_shows">Shows</string>
+    <string name="tracker_tab_movies">Movies</string>
+    <string name="tracker_tab_calendar">Calendar</string>
+    <string name="tracker_tab_search">Search</string>
+    <string name="tracker_tab_files">Files</string>
+
+    <!-- Lists -->
+    <string name="tracker_watching">Watching</string>
+    <string name="tracker_upcoming">Upcoming</string>
+    <string name="tracker_watchlist">Watchlist</string>
+    <string name="tracker_completed">Completed</string>
+    <string name="tracker_stopped">Stopped</string>
+    <string name="tracker_watched">Watched</string>
+    <string name="tracker_on_hold">On hold</string>
+    <string name="tracker_up_to_date">Up to date</string>
+
+    <!-- Shows -->
+    <string name="tracker_shows_summary">%1$d watching · %2$d upcoming · %3$d to watch</string>
+    <string name="tracker_movies_summary">%1$d to watch · %2$d watched</string>
+    <string name="tracker_recently_watched">Recently watched</string>
+    <string name="tracker_not_in_a_while">Haven’t watched in a while</string>
+    <string name="tracker_this_week">New this week</string>
+    <string name="tracker_coming_up">Coming up</string>
+    <string name="tracker_waiting">Waiting for new episodes</string>
+    <string name="tracker_see_all">See all</string>
+    <string name="tracker_new">NEW</string>
+    <string name="tracker_ended">Ended</string>
+    <string name="tracker_returning">Returning</string>
+    <string name="tracker_not_premiered">Not premiered yet</string>
+    <string name="tracker_last_watched">last watched %1$s</string>
+    <string name="tracker_watched_of">%1$d of %2$d watched</string>
+    <string name="tracker_no_date">No date yet</string>
+    <string name="tracker_marked">%1$s %2$s marked watched</string>
+    <string name="tracker_undo">Undo</string>
+    <plurals name="tracker_left">
+        <item quantity="one">%d episode left</item>
+        <item quantity="other">%d episodes left</item>
+    </plurals>
+    <plurals name="tracker_episodes">
+        <item quantity="one">%d episode</item>
+        <item quantity="other">%d episodes</item>
+    </plurals>
+    <plurals name="tracker_seasons">
+        <item quantity="one">%d season</item>
+        <item quantity="other">%d seasons</item>
+    </plurals>
+
+    <!-- Empty -->
+    <string name="tracker_empty_library">Your shows and movies will be here. Bring them in from Sofa Time or a Prism Player export, or find something in Search.</string>
+    <string name="tracker_empty_watching">Nothing being watched. Tick off an episode of a show and it appears here.</string>
+    <string name="tracker_empty_upcoming">No new episodes announced for your shows.</string>
+    <string name="tracker_empty_watchlist">No shows on your watchlist. Add some from Search.</string>
+    <string name="tracker_empty_completed">Shows you’ve finished will be here.</string>
+    <string name="tracker_empty_stopped">Shows you’ve stopped or put on hold will be here.</string>
+    <string name="tracker_empty_movies">No movies on your watchlist. Add some from Search.</string>
+    <string name="tracker_empty_upcoming_movies">Movies on your watchlist that aren’t out yet will be here.</string>
+    <string name="tracker_empty_watched_movies">Movies you’ve watched will be here.</string>
+    <string name="tracker_empty_month">Nothing airs this month in your library.</string>
+
+    <!-- Calendar -->
+    <plurals name="tracker_month_summary">
+        <item quantity="one">%d release this month</item>
+        <item quantity="other">%d releases this month</item>
+    </plurals>
+    <string name="tracker_movie_release">Movie release</string>
+    <string name="tracker_previous_month">Previous month</string>
+    <string name="tracker_next_month">Next month</string>
+    <string name="tracker_today">Today</string>
+    <string name="tracker_tomorrow">Tomorrow</string>
+    <string name="tracker_yesterday">Yesterday</string>
+    <plurals name="tracker_in_days">
+        <item quantity="one">in %d day</item>
+        <item quantity="other">in %d days</item>
+    </plurals>
+    <plurals name="tracker_in_weeks">
+        <item quantity="one">in %d week</item>
+        <item quantity="other">in %d weeks</item>
+    </plurals>
+    <plurals name="tracker_in_months">
+        <item quantity="one">in %d month</item>
+        <item quantity="other">in %d months</item>
+    </plurals>
+    <plurals name="tracker_days_ago">
+        <item quantity="one">%d day ago</item>
+        <item quantity="other">%d days ago</item>
+    </plurals>
+    <plurals name="tracker_weeks_ago">
+        <item quantity="one">%d week ago</item>
+        <item quantity="other">%d weeks ago</item>
+    </plurals>
+    <plurals name="tracker_months_ago">
+        <item quantity="one">%d month ago</item>
+        <item quantity="other">%d months ago</item>
+    </plurals>
+    <plurals name="tracker_years_ago">
+        <item quantity="one">%d year ago</item>
+        <item quantity="other">%d years ago</item>
+    </plurals>
+    <string name="tracker_minutes">%1$dm</string>
+    <string name="tracker_hours">%1$dh</string>
+    <string name="tracker_hours_minutes">%1$dh %2$dm</string>
+
+    <!-- Search -->
+    <string name="tracker_search_hint">Movies, TV shows, anime</string>
+    <string name="tracker_search_summary">Movies, TV shows and anime from TMDB</string>
+    <string name="tracker_search_summary_cinemeta">Movies and TV shows</string>
+    <string name="tracker_search_empty">Find a movie, a TV show or an anime to add to your library.</string>
+    <string name="tracker_no_results">Nothing found for “%1$s”.</string>
+    <string name="tracker_all">All</string>
+    <string name="tracker_tv">TV</string>
+    <string name="tracker_movie">Movie</string>
+    <string name="tracker_anime">Anime</string>
+    <string name="tracker_in_library">In library</string>
+    <string name="tracker_clear">Clear</string>
+    <string name="tracker_tmdb_note">Add a free TMDB key to search everything (anime too), keep new episodes and air dates up to date, and show Rotten Tomatoes scores with a free MDBList key.</string>
+    <string name="tracker_add_key">Add keys</string>
+    <string name="tracker_key_needed">A TMDB key is needed</string>
+
+    <!-- Menu -->
+    <string name="tracker_more">More options</string>
+    <string name="tracker_import">Import library</string>
+    <string name="tracker_export">Export library (zip)</string>
+    <string name="tracker_refresh">Update from TMDB</string>
+    <string name="tracker_keys">TMDB and MDBList keys</string>
+    <string name="tracker_player_settings">Player settings</string>
+    <string name="tracker_updating">Updating shows…</string>
+    <string name="tracker_update_failed">Couldn’t update. Check your connection.</string>
+    <plurals name="tracker_updated">
+        <item quantity="one">%d title updated</item>
+        <item quantity="other">%d titles updated</item>
+    </plurals>
+    <string name="tracker_importing">Importing your library…</string>
+    <string name="tracker_imported_title">Library imported</string>
+    <string name="tracker_imported">%1$d movies, %2$d shows and %3$d watched episodes.</string>
+    <plurals name="tracker_import_fixed">
+        <item quantity="one">%d title you’d already watched was still on the watchlist: it’s been taken off.</item>
+        <item quantity="other">%d titles you’d already watched were still on the watchlist: they’ve been taken off.</item>
+    </plurals>
+    <string name="tracker_import_unknown">It isn’t a Sofa Time or Prism Player export (a zip with the library in it).</string>
+    <string name="tracker_import_failed">Couldn’t import that file</string>
+    <plurals name="tracker_exported">
+        <item quantity="one">%d title exported</item>
+        <item quantity="other">%d titles exported</item>
+    </plurals>
+    <string name="tracker_export_failed">Couldn’t export: %1$s</string>
+    <string name="tracker_no_files_app">No app to choose files</string>
+
+    <!-- A title -->
+    <string name="tracker_back">Back</string>
+    <string name="tracker_imdb">IMDb</string>
+    <string name="tracker_critics">Critics</string>
+    <string name="tracker_audience">Audience</string>
+    <string name="tracker_add_watchlist">Add to watchlist</string>
+    <string name="tracker_on_watchlist">On watchlist</string>
+    <string name="tracker_mark_watched">Mark watched</string>
+    <string name="tracker_watched_on">Watched %1$s</string>
+    <string name="tracker_watched_all">Watched it all</string>
+    <string name="tracker_mark_episode">Watched %1$s</string>
+    <string name="tracker_resume_watching">Resume watching</string>
+    <string name="tracker_stop_watching">Stop watching</string>
+    <string name="tracker_put_on_hold">Put on hold</string>
+    <string name="tracker_move_watchlist">Move to watchlist</string>
+    <string name="tracker_remove">Remove from library</string>
+    <string name="tracker_remove_title">Remove %1$s?</string>
+    <string name="tracker_remove_message">Its watched history goes too.</string>
+    <string name="tracker_unwatch_title">Not watched after all?</string>
+    <string name="tracker_refresh_title">Update details</string>
+    <string name="tracker_next_episode">Up next</string>
+    <string name="tracker_next_airing">Next episode</string>
+    <string name="tracker_created_by">Created by</string>
+    <string name="tracker_directed_by">Directed by</string>
+    <string name="tracker_starring">Starring</string>
+    <string name="tracker_seasons">Seasons</string>
+    <string name="tracker_specials">Specials</string>
+    <string name="tracker_season_short">S%1$d</string>
+    <string name="tracker_season_progress">%1$d of %2$d watched</string>
+    <string name="tracker_mark_season">Mark season watched</string>
+    <string name="tracker_unmark_season">Mark season unwatched</string>
+    <string name="tracker_episode_n">Episode %1$d</string>
+    <string name="tracker_watched_up_to_here">Watched up to here</string>
+    <string name="tracker_no_episodes">No episode list yet. With a TMDB key, it’s filled in automatically.</string>
+    <string name="tracker_about">About</string>
+    <string name="tracker_status">Status</string>
+    <string name="tracker_first_aired">First aired</string>
+    <string name="tracker_release_date">Release date</string>
+    <string name="tracker_rated">Rated</string>
+    <string name="tracker_original_title">Original title</string>
+    <string name="tracker_added">Added</string>
+    <string name="tracker_your_rating">Your rating</string>
+    <string name="tracker_mdblist_note">Add a free MDBList key for the audience score</string>
+</resources>

@@ -50,7 +50,7 @@ import java.util.concurrent.Executors;
  * playlist, each resuming where it was left. Opened from the launcher, phone or TV (Just+ issue 212);
  * an app that opens a video goes straight to the player as before.
  */
-public class HomeActivity extends Activity {
+public class FilesActivity extends Activity {
 
     private static final int REQUEST_FILE = 1;
     private static final int REQUEST_VIDEOS_PERMISSION = 2;
@@ -168,6 +168,25 @@ public class HomeActivity extends Activity {
         super.onDestroy();
     }
 
+    /** Android 13 and later: Back goes up a folder while in one (the system closes the page otherwise). */
+    @Nullable
+    private Object backCallback;
+
+    private void updateBack() {
+        if (Build.VERSION.SDK_INT < 33) {
+            return;
+        }
+        if (!stack.isEmpty() && backCallback == null) {
+            final android.window.OnBackInvokedCallback callback = this::onBackPressed;
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback);
+            backCallback = callback;
+        } else if (stack.isEmpty() && backCallback != null) {
+            getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback((android.window.OnBackInvokedCallback) backCallback);
+            backCallback = null;
+        }
+    }
+
     @Override
     public void onBackPressed() {
         if (!stack.isEmpty()) {
@@ -185,6 +204,7 @@ public class HomeActivity extends Activity {
     // ---- The start page
 
     private void showHome() {
+        updateBack();
         generation++;
         content.removeAllViews();
         // Header: the icon and the name, settings on the right
@@ -321,6 +341,7 @@ public class HomeActivity extends Activity {
     }
 
     private void showScreen(Screen screen) {
+        updateBack();
         final int mine = ++generation;
         content.removeAllViews();
         final LinearLayout header = new LinearLayout(this);

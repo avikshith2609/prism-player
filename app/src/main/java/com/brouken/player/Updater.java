@@ -34,7 +34,7 @@ import okhttp3.ResponseBody;
  * asked for (by hand in the settings, or by itself at most every 12 hours from the start page), and a
  * newer one is offered with its notes, downloaded and handed to Android's installer.
  */
-final class Updater {
+public final class Updater {
 
     private static final String LATEST = "https://api.github.com/repos/avikshith2609/prism-player/releases/latest";
     /** The repository's name before it was renamed (GitHub redirects it; it's asked if the new one isn't found). */
@@ -81,7 +81,7 @@ final class Updater {
     }
 
     /** From the start page: quietly, at most every 12 hours, and once per version said no to. */
-    static void checkNow(Activity activity) {
+    public static void checkNow(Activity activity) {
         final SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(activity);
         if (!prefs.getBoolean(KEY_AUTO, true) || installed() < 0
                 || System.currentTimeMillis() - prefs.getLong(KEY_CHECKED, 0) < EVERY_MS) {

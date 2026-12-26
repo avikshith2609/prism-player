@@ -181,6 +181,12 @@ public class SettingsActivity extends AppCompatActivity {
                 });
             }
 
+            // (the tracker's "Add keys" comes straight to them)
+            final String scrollTo = requireActivity().getIntent().getStringExtra("scrollTo");
+            if (scrollTo != null && savedInstanceState == null && findPreference(scrollTo) != null) {
+                scrollToPreference(scrollTo);
+            }
+
             // TMDB key: likewise
             androidx.preference.EditTextPreference preferenceTmdb = findPreference(Prefs.PREF_KEY_TMDB_KEY);
             if (preferenceTmdb != null) {

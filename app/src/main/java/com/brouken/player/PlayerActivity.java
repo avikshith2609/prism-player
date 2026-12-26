@@ -5139,6 +5139,7 @@ public class PlayerActivity extends Activity {
             if (playWhenReady && reloadSelectId != null) {
                 applyReload();
             }
+            updatePictureInPicturePlayPause();
         }
 
         @Override
@@ -5166,13 +5167,7 @@ public class PlayerActivity extends Activity {
                 schedulePauseScreen();
             }
 
-            if (Utils.isPiPSupported(PlayerActivity.this)) {
-                if (isPlaying) {
-                    updatePictureInPictureActions(R.drawable.ic_pause_24dp, R.string.exo_controls_pause_description, CONTROL_TYPE_PAUSE, REQUEST_PAUSE);
-                } else {
-                    updatePictureInPictureActions(R.drawable.ic_play_arrow_24dp, R.string.exo_controls_play_description, CONTROL_TYPE_PLAY, REQUEST_PLAY);
-                }
-            }
+            updatePictureInPicturePlayPause();
 
             if (!isScrubbing) {
                 if (isPlaying) {
@@ -5196,6 +5191,7 @@ public class PlayerActivity extends Activity {
         @SuppressLint("SourceLockedOrientationActivity")
         @Override
         public void onPlaybackStateChanged(int state) {
+            updatePictureInPicturePlayPause();
             if (state == Player.STATE_BUFFERING) {
                 playerView.removeCallbacks(loadingScreenShow);
                 // Before the first picture: at once (the title, not a spinner, while it opens); later, a
@@ -5718,6 +5714,31 @@ public class PlayerActivity extends Activity {
         final float readable = heightDp > 0 && heightDp != Configuration.SCREEN_HEIGHT_DP_UNDEFINED
                 ? 14f * mPrefs.subtitleSize / heightDp : SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * 2;
         subtitleView.setFractionalTextSize(Math.min(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * 2, Math.max(usual, readable)));
+    }
+
+    /** The small window's middle button: 0 not set yet, else CONTROL_TYPE_PLAY or CONTROL_TYPE_PAUSE. */
+    private int pictureInPictureButton;
+
+    /**
+     * The small window's middle button follows what was asked for, not whether a frame is moving: a 10-second
+     * skip loads for a moment, and the button flashed from pause to play and back.
+     */
+    void updatePictureInPicturePlayPause() {
+        if (player == null || !Utils.isPiPSupported(this)) {
+            return;
+        }
+        final int state = player.getPlaybackState();
+        final boolean on = player.getPlayWhenReady() && (state == Player.STATE_READY || state == Player.STATE_BUFFERING);
+        final int button = on ? CONTROL_TYPE_PAUSE : CONTROL_TYPE_PLAY;
+        if (button == pictureInPictureButton) {
+            return;
+        }
+        pictureInPictureButton = button;
+        if (on) {
+            updatePictureInPictureActions(R.drawable.ic_pause_24dp, R.string.exo_controls_pause_description, CONTROL_TYPE_PAUSE, REQUEST_PAUSE);
+        } else {
+            updatePictureInPictureActions(R.drawable.ic_play_arrow_24dp, R.string.exo_controls_play_description, CONTROL_TYPE_PLAY, REQUEST_PLAY);
+        }
     }
 
     @TargetApi(26)
