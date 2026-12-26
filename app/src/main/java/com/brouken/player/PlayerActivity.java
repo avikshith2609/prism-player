@@ -947,7 +947,73 @@ public class PlayerActivity extends Activity {
             mPrefs.updatePosition(stillPositionMs);
             rememberForApp(stillPositionMs);
         }
+        if (player != null && haveMedia && player.isCurrentMediaItemSeekable()) {
+            recordForWidget(stillPositionMs != C.TIME_UNSET ? stillPositionMs : player.getCurrentPosition());
+        }
         stillPositionMs = C.TIME_UNSET;
+    }
+
+    /** The app that opened the video playing (Nuvio...), or null: the video widget opens it again. */
+    @Nullable
+    private String launchedBy;
+
+    @Nullable
+    private String referrerPackage(Intent intent) {
+        Uri referrer = null;
+        try {
+            final Object extra = intent.getParcelableExtra(Intent.EXTRA_REFERRER);
+            if (extra instanceof Uri) {
+                referrer = (Uri) extra;
+            }
+            if (referrer == null && intent == getIntent()) {
+                referrer = getReferrer();
+            }
+        } catch (RuntimeException ignored) {
+        }
+        if (referrer == null || !"android-app".equals(referrer.getScheme()) || getPackageName().equals(referrer.getHost())) {
+            return null;
+        }
+        return referrer.getHost();
+    }
+
+    /** What the video widget knows this video by (see widget/WatchHistory). */
+    @Nullable
+    private String widgetKey() {
+        if (apiAccess || apiAccessPartial) {
+            return appResumeKey();
+        }
+        return mPrefs.mediaUri != null ? mPrefs.mediaUri.toString() : null;
+    }
+
+    /** The video widget's Continue watching: this video and where it's left. */
+    private void recordForWidget(long positionMs) {
+        final String key = widgetKey();
+        if (key == null || mPrefs.mediaUri == null) {
+            return;
+        }
+        final boolean app = apiAccess || apiAccessPartial;
+        String title = null;
+        String detail = null;
+        if (mediaTitle != null && !mediaTitle.title.isEmpty()) {
+            title = mediaTitle.title;
+            if (apiSeason > 0 && apiEpisode > 0) {
+                detail = "S" + apiSeason + " E" + apiEpisode;
+            } else if (mediaTitle.episode != null) {
+                detail = mediaTitle.episode.replaceAll("(?i)^s0*(\\d+)e0*(\\d+).*$", "S$1 E$2");
+            } else {
+                detail = mediaTitle.year;
+            }
+        } else if (apiTitle != null) {
+            title = apiTitle;
+        } else {
+            title = mPrefs.mediaUri.getLastPathSegment();
+        }
+        if (title == null || title.isEmpty()) {
+            return;
+        }
+        final long duration = player.getDuration() == C.TIME_UNSET ? 0L : player.getDuration();
+        com.brouken.player.widget.WatchHistory.record(this, new com.brouken.player.widget.WatchHistory.Entry(
+                key, title, detail, positionMs, duration, !app, app ? launchedBy : null));
     }
 
     // ---- Coming back to the app: the frame it left on, until the video shows again (instead of black)
@@ -1073,11 +1139,16 @@ public class PlayerActivity extends Activity {
         }
         final Uri video = mPrefs.mediaUri;
         stillPositionMs = shownFramePositionMs();
+        final String key = widgetKey();
         try {
             android.view.PixelCopy.request(surface, bitmap, result -> {
                 if (result == android.view.PixelCopy.SUCCESS) {
                     resumeBitmap = bitmap;
                     resumeBitmapUri = video;
+                    // (and for the video widget, the frame it was left on)
+                    if (key != null) {
+                        com.brouken.player.widget.WatchHistory.saveStill(getApplicationContext(), key, bitmap);
+                    }
                 }
             }, new android.os.Handler(android.os.Looper.getMainLooper()));
         } catch (IllegalArgumentException ignored) {
@@ -9369,6 +9440,7 @@ public class PlayerActivity extends Activity {
         // (opened again: resume or not is decided again, even for the same link)
         resumeSettledUri = null;
         appResumeKeyFor = null;
+        launchedBy = referrerPackage(intent);
         final Uri uri = intent.getData();
         if (SubtitleUtils.isSubtitle(uri, type)) {
             handleSubtitles(uri);

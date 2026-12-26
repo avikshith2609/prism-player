@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Small and square: the picture fills it, with what's playing and the play button over it -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/prism_widget_background"
+    android:clipToOutline="true">
+
+    <ImageView
+        android:id="@+id/prism_widget_art"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@null"
+        android:scaleType="centerCrop" />
+
+    <ImageView
+        android:id="@+id/prism_widget_item"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@null"
+        android:scaleType="fitXY"
+        android:src="@drawable/prism_widget_scrim" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:baselineAligned="false"
+        android:gravity="bottom"
+        android:orientation="horizontal"
+        android:paddingStart="14dp"
+        android:paddingEnd="10dp"
+        android:paddingBottom="12dp">
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="2dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/prism_widget_title"
+                style="@style/PrismWidget.Text.Title"
+                android:maxLines="2"
+                android:textColor="#FFFFFFFF" />
+
+            <TextView
+                android:id="@+id/prism_widget_line"
+                style="@style/PrismWidget.Text.Line"
+                android:textColor="#D9FFFFFF" />
+
+            <ProgressBar
+                android:id="@+id/prism_widget_progress"
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="match_parent"
+                android:layout_height="4dp"
+                android:layout_marginTop="8dp"
+                android:progressDrawable="@drawable/prism_widget_progress_over"
+                android:visibility="gone" />
+        </LinearLayout>
+
+        <ImageView
+            android:id="@+id/prism_widget_play"
+            style="@style/PrismWidget.Button"
+            android:layout_marginStart="8dp"
+            android:background="@drawable/prism_widget_circle"
+            android:backgroundTint="#40FFFFFF"
+            android:contentDescription="@string/prism_widget_play"
+            android:src="@drawable/prism_widget_play" />
+    </LinearLayout>
+</FrameLayout>

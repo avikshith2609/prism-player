@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- An album cover, in the widget picker -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <gradient
+        android:angle="315"
+        android:endColor="#FF2B1B5A"
+        android:startColor="#FFE8754A" />
+    <corners android:radius="14dp" />
+    <size android:width="120dp" android:height="120dp" />
+</shape>

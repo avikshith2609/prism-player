@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A frame of a video, in the widget picker -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <gradient
+        android:angle="300"
+        android:centerColor="#FF35506B"
+        android:endColor="#FF101820"
+        android:startColor="#FFD9A35E" />
+    <corners android:radius="14dp" />
+    <size android:width="192dp" android:height="108dp" />
+</shape>

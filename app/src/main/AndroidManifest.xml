@@ -754,6 +754,59 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+        <!-- Home screen widgets (see widget/PrismWidgets) -->
+        <receiver
+            android:name=".widget.MusicWidget"
+            android:exported="false"
+            android:label="@string/prism_widget_music">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/prism_widget_music_info" />
+        </receiver>
+        <receiver
+            android:name=".widget.VideoWidget"
+            android:exported="false"
+            android:label="@string/prism_widget_video">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/prism_widget_video_info" />
+        </receiver>
+        <receiver
+            android:name=".widget.WidgetActionReceiver"
+            android:exported="false" />
+        <!-- The home screen opens it: it only changes the look of one of Prism Player's own widgets -->
+        <activity
+            android:name=".widget.WidgetSettingsActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:label="@string/prism_widget_settings"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Prism.WidgetSettings">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+        <!-- Lets the widgets see what's playing in other apps (Notification access); reads no notification -->
+        <service
+            android:name=".widget.MediaListener"
+            android:exported="true"
+            android:label="@string/prism_widget_music"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.notification.default_filter_types"
+                android:value="ongoing" />
+        </service>
     </application>
 
 </manifest>

@@ -608,4 +608,38 @@
     <string name="pref_upscale_model">Model</string>
     <string name="pref_upscale_quality">Quality</string>
     <string name="pref_upscale_credits">FSRCNNX © igv, LGPL-3.0 · Anime4K © bloc97, MIT. Their shader files ship unchanged in the app (assets/upscale), with their licences.</string>
+
+    <!-- Home screen widgets -->
+    <string name="prism_widget_music">Now playing</string>
+    <string name="prism_widget_music_description">What\'s playing in any app (Apple Music, Spotify…), with its album cover and previous, play and next track</string>
+    <string name="prism_widget_video">Video</string>
+    <string name="prism_widget_video_description">The video playing, or the one you last watched in Prism Player, to continue it</string>
+    <string name="prism_widget_access">Tap to let Prism Player see what\'s playing</string>
+    <string name="prism_widget_nothing">Nothing playing</string>
+    <string name="prism_widget_no_video">Videos you watch in Prism Player show up here</string>
+    <string name="prism_widget_continue">Continue watching</string>
+    <string name="prism_widget_at">%1$s of %2$s</string>
+    <string name="prism_widget_play">Play</string>
+    <string name="prism_widget_pause">Pause</string>
+    <string name="prism_widget_previous">Previous track</string>
+    <string name="prism_widget_next">Next track</string>
+    <string name="prism_widget_resume">Resume</string>
+    <string name="prism_widget_settings">Widget settings</string>
+    <string name="prism_widget_background">Background</string>
+    <string name="prism_widget_transparency">Transparency</string>
+    <string name="prism_widget_color">Color</string>
+    <string name="prism_widget_match_dark">Match dark mode</string>
+    <string name="prism_widget_white">White</string>
+    <string name="prism_widget_black">Black</string>
+    <string name="prism_widget_save">Save</string>
+    <string name="prism_widget_cancel">Cancel</string>
+    <string name="prism_widget_access_title">See what\'s playing in other apps</string>
+    <string name="prism_widget_access_summary">For this widget, Android has to let Prism Player read what\'s playing (Notification access). It only looks at the media playing, nothing else.</string>
+    <string name="prism_widget_access_on">Allowed</string>
+    <string name="prism_widget_access_allow">Allow</string>
+    <string name="prism_widget_sample_song">Song title</string>
+    <string name="prism_widget_sample_artist">Artist · Album</string>
+    <string name="prism_widget_sample_app">Music</string>
+    <string name="prism_widget_sample_video">Movie or episode</string>
+    <string name="prism_widget_sample_episode">S1 E4 · 15:46 of 43:31</string>
 </resources>
