@@ -153,6 +153,7 @@ public final class WidgetLook {
         public final int secondary;
         /** Behind the play button, and the part of the progress bar that's still to go. */
         public final int button;
+        /** The timeline: white (dark text over a light widget), not a color of its own. */
         public final int accent;
         /** Text right on the wallpaper gets a soft shadow, to stand out from whatever is behind it. */
         public final boolean shadow;
@@ -170,7 +171,7 @@ public final class WidgetLook {
         static Palette onWallpaper(Context context, boolean darkText, WallpaperColors colors) {
             final int text = darkText ? Color.rgb(1, 1, 2) : Color.WHITE;
             return new Palette(Color.TRANSPARENT, text, withAlpha(text, darkText ? 0xC0 : 0xE0),
-                    withAlpha(text, darkText ? 0x26 : 0x4D), accent(context, !darkText, colors), !darkText);
+                    withAlpha(text, darkText ? 0x26 : 0x4D), text, !darkText);
         }
 
         static Palette of(Context context, boolean dark, int alpha, Float wallpaper, WallpaperColors colors) {
@@ -182,26 +183,7 @@ public final class WidgetLook {
             final boolean lightText = behind * part + (wallpaper != null ? wallpaper : behind) * (1 - part) < 0.5f;
             final int text = lightText ? Color.WHITE : Color.rgb(1, 1, 2);
             return new Palette(background, text, withAlpha(text, lightText ? 0xB8 : 0x9E),
-                    withAlpha(text, lightText ? 0x33 : 0x1A), accent(context, lightText, colors), false);
-        }
-
-        /**
-         * The timeline's color, from the wallpaper: its main color, muted to a soft tone (sand, slate...)
-         * that sits with it, light over a dark widget and deeper over a light one. Without the wallpaper's
-         * colors, the device's own palette, or Samsung's blue.
-         */
-        private static int accent(Context context, boolean onDark, WallpaperColors colors) {
-            if (colors != null && Build.VERSION.SDK_INT >= 27) {
-                final float[] hsv = new float[3];
-                Color.colorToHSV(colors.getPrimaryColor().toArgb(), hsv);
-                hsv[1] = Math.max(0.12f, Math.min(0.26f, hsv[1]));
-                hsv[2] = onDark ? 0.80f : 0.46f;
-                return Color.HSVToColor(hsv);
-            }
-            if (Build.VERSION.SDK_INT >= 31) {
-                return context.getColor(onDark ? android.R.color.system_accent1_200 : android.R.color.system_accent1_600);
-            }
-            return onDark ? Color.rgb(0x4D, 0xA2, 0xFF) : Color.rgb(0x03, 0x81, 0xFE);
+                    withAlpha(text, lightText ? 0x33 : 0x1A), text, false);
         }
 
         private static int withAlpha(int color, int alpha) {
