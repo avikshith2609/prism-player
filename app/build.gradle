@@ -88,6 +88,12 @@ android {
         unitTests.returnDefaultValues = true
         // The tracker's screens are opened for real (Robolectric), so a build that would crash isn't released
         unitTests.includeAndroidResources = true
+        unitTests.all {
+            testLogging {
+                exceptionFormat 'full'
+                showStandardStreams = true
+            }
+        }
     }
     lint {
         disable 'MissingTranslation'
