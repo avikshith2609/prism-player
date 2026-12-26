@@ -61,6 +61,8 @@ class Ui @JvmOverloads constructor(val context: Context, forceNight: Boolean = f
     val accentSoft = pick(0xFF1B2B45, 0xFFDCE8FD, 0xFF3A2F20, 0xFFF4E3C8)
     val ripple = if (night) 0x33FFFFFF else 0x1F000000
     val warn = pick(0xFFFFB74D, 0xFFE08A00, 0xFF8FB3C9, 0xFF3E7390)
+    /** The accent over a picture (always dark there, by day too). */
+    val accentOnPicture = pick(0xFF5A9CFF, 0xFF5A9CFF, 0xFFCDA476, 0xFFCDA476)
     /** Labels on glass, whatever is under it: lighter (by day, darker) than [secondary]. */
     val onGlass = pick(0xFFD0D0D2, 0xFF3C3C40, 0xFFDDD1BC, 0xFF453D30)
 
@@ -224,7 +226,8 @@ class Ui @JvmOverloads constructor(val context: Context, forceNight: Boolean = f
     }
 
     /** A thin progress bar (watched episodes). */
-    fun progress(fraction: Float): ProgressLine = ProgressLine(this).apply { value = fraction }
+    @JvmOverloads
+    fun progress(fraction: Float, onPicture: Boolean = false): ProgressLine = ProgressLine(this, onPicture).apply { value = fraction }
 
     /** A small rounded label ("On hold", "Anime", "In library"). */
     fun badge(label: String, color: Int = accent, fill: Int = accentSoft): TextView = text(11f, color, semibold).apply {
@@ -286,9 +289,9 @@ class Surface(ui: Ui, private val color: Int, private val radius: Float, light: 
 }
 
 /** A thin rounded progress bar. */
-class ProgressLine(ui: Ui) : View(ui.context) {
-    private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = if (ui.night) 0x40FFFFFF else 0x26000000 }
-    private val bar = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ui.accent }
+class ProgressLine(ui: Ui, onPicture: Boolean) : View(ui.context) {
+    private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = if (ui.night || onPicture) 0x40FFFFFF else 0x26000000 }
+    private val bar = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = if (onPicture) ui.accentOnPicture else ui.accent }
     var value = 0f
         set(v) {
             field = v

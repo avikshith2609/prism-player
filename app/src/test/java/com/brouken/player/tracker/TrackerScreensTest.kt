@@ -4,6 +4,9 @@ import android.app.Activity
 import android.app.Application
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.content.pm.ApplicationInfo
+import android.content.pm.ResolveInfo
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.RenderNode
@@ -68,6 +71,16 @@ class TrackerScreensTest {
         TrackerBackup.import(context, input(sofaExport()))
         assertEquals(8, TrackerStore.allEntries().size)
         checkLibrary()
+
+        // (a phone or tablet: with an app to choose files, which TV boxes don't have)
+        val files = ActivityInfo().apply {
+            packageName = "com.android.documentsui"
+            name = "Picker"
+            applicationInfo = ApplicationInfo().apply { packageName = "com.android.documentsui" }
+        }
+        @Suppress("DEPRECATION")
+        shadowOf(context.packageManager).addResolveInfoForIntent(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("video/*"),
+            ResolveInfo().apply { activityInfo = files })
 
         // Recommendations worked out before, so none are asked for
         PreferenceManager.getDefaultSharedPreferences(context).edit().putString("tmdbKey", "test").putString("geminiKey", "test").commit()

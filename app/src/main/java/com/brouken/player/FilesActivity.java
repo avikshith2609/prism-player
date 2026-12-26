@@ -690,7 +690,7 @@ public class FilesActivity extends Activity {
         final ImageView image = (ImageView) parts[1];
         final Frost frost = (Frost) parts[2];
         if (last.durationMs > 0) {
-            final View bar = ui.progress(last.positionMs / (float) last.durationMs);
+            final View bar = ui.progress(last.positionMs / (float) last.durationMs, true);
             final LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(3));
             at.topMargin = dp(8);
             ((LinearLayout) parts[3]).addView(bar, at);

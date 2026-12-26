@@ -61,7 +61,10 @@ class PreviewTest {
         show("tt22248376", "Frieren: Beyond Journey's End", true, listOf(-20, -13, -6, 1, 8), 2, 12, "returning series")
         show("tt2788316", "Shōgun", false, old, 2, 20)
         show("tt5753856", "Dark", false, old, 5, 30)
-        for ((id, n) in listOf("tt14688458" to "Silo", "tt12637874" to "Fallout", "tt7366338" to "Chernobyl", "tt0903747" to "Breaking Bad", "tt2861424" to "Rick and Morty")) show(id, n, false, old, 2, 300)
+        for ((id, n) in listOf("tt14688458" to "Silo", "tt12637874" to "Fallout", "tt7366338" to "Chernobyl", "tt0903747" to "Breaking Bad", "tt2861424" to "Rick and Morty",
+            "tt4574334" to "Stranger Things", "tt0944947" to "Game of Thrones", "tt1475582" to "Sherlock", "tt2356777" to "True Detective", "tt5290382" to "Mindhunter", "tt7049682" to "Watchmen",
+            "tt4158110" to "Mr. Robot", "tt3032476" to "Better Call Saul", "tt0141842" to "The Sopranos", "tt0306414" to "The Wire", "tt4786824" to "The Crown", "tt6468322" to "Money Heist",
+            "tt0386676" to "The Office", "tt0098904" to "Seinfeld", "tt2442560" to "Peaky Blinders", "tt5491994" to "Planet Earth II")) show(id, n, false, old, 2, 300)
         show("tt11126994", "Arcane", false, listOf(-30, -9, -2, 4, 6), 3, 1, "returning series")
         show("tt3581920", "The Last of Us", false, listOf(-40, -8, 2, 3), 2, 5, "returning series")
         show("tt7660850", "Succession", false, listOf(-900), 0, 0)
@@ -77,17 +80,23 @@ class PreviewTest {
             t("tt0245429", "Spirited Away", "movie", 2001) to "Frieren's quiet wonder, in a bathhouse for spirits.", t("tt4158110", "Mr. Robot", "tv", 2015) to "For the mystery-box side of Severance.")
             .map { Recommender.Pick(it.first, emptyList(), it.second) })
         TrackerStore.changed()
+        phone(context)
+        val still = Bitmap.createBitmap(800, 450, Bitmap.Config.ARGB_8888)
+        android.graphics.Canvas(still).drawPaint(android.graphics.Paint().apply { shader = android.graphics.LinearGradient(0f, 0f, 800f, 450f, intArrayOf(0xFF2E5C7A.toInt(), 0xFFE0B070.toInt(), 0xFF6A2B3A.toInt()), null, android.graphics.Shader.TileMode.CLAMP) })
+        WatchHistory.record(context, WatchHistory.Entry("k", "Severance", "S1 E7", 1_500_000, 2_700_000, false, "com.nuvio"))
+        WatchHistory.saveStill(context, "k", still)
+        Thread.sleep(500)
 
-        for ((screen, look) in listOf("w1056dp-h1691dp-xlarge-port-night-hdpi" to Look.SAND, "w1056dp-h1691dp-xlarge-port-night-hdpi" to Look.DEFAULT, "w1056dp-h1691dp-xlarge-port-notnight-hdpi" to Look.SAND)) {
+        for ((screen, look) in listOf("w1056dp-h1691dp-xlarge-port-night-hdpi" to Look.SAND, "w1056dp-h1691dp-xlarge-port-night-hdpi" to Look.DEFAULT, "w1691dp-h1056dp-xlarge-land-night-hdpi" to Look.SAND, "w384dp-h832dp-port-night-xhdpi" to Look.SAND)) {
             Look.set(context, look)
             RuntimeEnvironment.setQualifiers(screen)
-            val tag = "${if ("notnight" in screen) "day" else "night"}-$look"
+            val tag = "${if ("w384" in screen) "phone" else if ("land" in screen) "land" else "port"}-$look"
             prefs.edit().putString("tmdbKey", "").putString("geminiKey", "").commit()
             val c = Robolectric.buildActivity(TrackerActivity::class.java).setup()
             val a = c.get()
             settle(a, 40)
             shot("$tag-shows", a)
-            scroll(a, 420)
+            scroll(a, 500)
             settle(a, 20)
             shot("$tag-shows-scrolled", a)
             if (look == Look.DEFAULT) { c.pause().stop().destroy(); continue }
@@ -104,12 +113,29 @@ class PreviewTest {
                 shot("$tag-${id.take(5)}", d.get())
                 d.pause().stop().destroy()
             }
-            WatchHistory.record(context, WatchHistory.Entry("k", "Severance", "S1 E7", 1_500_000, 2_700_000, false, "com.nuvio"))
             val f = Robolectric.buildActivity(FilesActivity::class.java).setup()
             settle(f.get(), 20)
             shot("$tag-files", f.get())
             f.pause().stop().destroy()
         }
+        for (entry in TrackerStore.allEntries()) TrackerStore.remove(entry.title.id)
+        TrackerStore.changed()
+        prefs.edit().clear().commit()
+    }
+
+    private fun phone(context: Context) {
+        val info = android.content.pm.ResolveInfo().apply {
+            activityInfo = android.content.pm.ActivityInfo().apply { packageName = "com.android.documentsui"; name = "x"; applicationInfo = android.content.pm.ApplicationInfo().apply { packageName = "com.android.documentsui" } }
+        }
+        for (type in listOf("video/*", "*/*")) {
+            @Suppress("DEPRECATION")
+            shadowOf(context.packageManager).addResolveInfoForIntent(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(type), info)
+        }
+        shadowOf(RuntimeEnvironment.getApplication()).grantPermissions("android.permission.READ_MEDIA_VIDEO")
+        val cursor = org.robolectric.fakes.RoboCursor()
+        cursor.setColumnNames(listOf("_id", "_display_name", "duration"))
+        cursor.setResults((1..9).map { arrayOf<Any>(it.toLong(), "Holiday clip $it.mp4", 60_000L * it) }.toTypedArray())
+        shadowOf(context.contentResolver).setCursor(android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI, cursor)
     }
 
     private fun scroll(a: Activity, dp: Int) {

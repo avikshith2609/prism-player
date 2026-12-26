@@ -1399,7 +1399,7 @@ class TrackerActivity : Activity() {
         check.background = android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(0x4DFFFFFF), ui.surface(18f, 0x33FFFFFF), null)
         line.addView(check, LinearLayout.LayoutParams(ui.dp(36), ui.dp(36)).apply { marginStart = ui.dp(6) })
         caption.addView(line, LinearLayout.LayoutParams(-1, -2))
-        val bar = ui.progress(0f)
+        val bar = ui.progress(0f, true)
         caption.addView(bar, LinearLayout.LayoutParams(-1, ui.dp(3)).apply { setMargins(ui.dp(11), ui.dp(1), ui.dp(11), ui.dp(8)) })
         frame.addView(caption, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply { setMargins(ui.dp(6), 0, ui.dp(6), ui.dp(6)) })
         caption.addOnLayoutChangeListener { v, l, t, _, _, _, _, _, _ -> frost.at(l, t); v.invalidate() }
