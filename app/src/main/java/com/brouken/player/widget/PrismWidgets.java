@@ -33,7 +33,6 @@ import androidx.annotation.Nullable;
 import com.brouken.player.HomeActivity;
 import com.brouken.player.PlayerActivity;
 import com.brouken.player.R;
-import com.brouken.player.Utils;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -69,6 +68,15 @@ public final class PrismWidgets {
     };
 
     private PrismWidgets() {
+    }
+
+    /** 15:46, or 1:05:46. */
+    static String time(long ms) {
+        final long seconds = Math.max(0L, ms / 1000L);
+        final long hours = seconds / 3600L;
+        final long minutes = seconds / 60L % 60L;
+        return hours > 0 ? String.format(java.util.Locale.ROOT, "%d:%02d:%02d", hours, minutes, seconds % 60L)
+                : String.format(java.util.Locale.ROOT, "%d:%02d", minutes, seconds % 60L);
     }
 
     static ComponentName provider(Context context, int kind) {
@@ -351,7 +359,7 @@ public final class PrismWidgets {
                 position = entry.positionMs;
                 duration = entry.durationMs;
                 final String at = duration > 0 ? context.getString(R.string.prism_widget_at,
-                        Utils.formatMilis(position), Utils.formatMilis(duration)) : Utils.formatMilis(position);
+                        time(position), time(duration)) : time(position);
                 line = TextUtils.isEmpty(entry.detail) ? at : entry.detail + " · " + at;
             }
 
