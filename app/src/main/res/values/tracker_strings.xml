@@ -31,7 +31,6 @@
     <string name="tracker_ended">Ended</string>
     <string name="tracker_returning">Returning</string>
     <string name="tracker_not_premiered">Not premiered yet</string>
-    <string name="tracker_last_watched">last watched %1$s</string>
     <string name="tracker_watched_of">%1$d of %2$d watched</string>
     <string name="tracker_no_date">No date yet</string>
     <string name="tracker_marked">%1$s %2$s marked watched</string>
@@ -125,7 +124,7 @@
     <string name="tracker_import">Import library</string>
     <string name="tracker_export">Export library (zip)</string>
     <string name="tracker_refresh">Update from TMDB</string>
-    <string name="tracker_keys">TMDB and MDBList keys</string>
+    <string name="tracker_keys">Keys (TMDB, MDBList, Gemini)</string>
     <string name="tracker_player_settings">Player settings</string>
     <string name="tracker_updating">Updating shows…</string>
     <string name="tracker_update_failed">Couldn’t update. Check your connection.</string>
@@ -151,7 +150,6 @@
 
     <!-- A title -->
     <string name="tracker_back">Back</string>
-    <string name="tracker_imdb">Rating</string>
     <string name="tracker_critics">Critics</string>
     <string name="tracker_audience">Audience</string>
     <string name="tracker_add_watchlist">Add to watchlist</string>
@@ -191,4 +189,62 @@
     <string name="tracker_added">Added</string>
     <string name="tracker_your_rating">Your rating</string>
     <string name="tracker_mdblist_note">Add a free MDBList key for the audience score</string>
+
+    <!-- Colors -->
+    <string name="tracker_colors">Colors</string>
+    <string name="tracker_colors_default">Blue (default)</string>
+    <string name="tracker_colors_sand">Sand</string>
+
+    <!-- What to watch next -->
+    <string name="tracker_for_you">For you</string>
+    <string name="tracker_because">Because you watched %1$s</string>
+    <string name="tracker_because_two">You watched %1$s and %2$s</string>
+    <string name="tracker_refresh_short">Refresh</string>
+    <string name="tracker_not_interested">Not interested</string>
+    <string name="tracker_empty_for_you">Watch (or import) a few titles and what to see next will be here.</string>
+    <string name="tracker_empty_kind">Nothing of this kind among these.</string>
+    <string name="tracker_try_again">Try again</string>
+    <string name="tracker_ai_picks">AI picks</string>
+    <string name="tracker_new_picks">New picks</string>
+    <string name="tracker_ai_note">Get picks an AI chooses from what you’ve watched, and ask it for what you feel like. It needs a free Gemini key from Google.</string>
+    <string name="tracker_ai_add">Add key</string>
+    <string name="tracker_ai_ask">Ask AI for “%1$s”</string>
+    <string name="tracker_ai_for">AI picks for “%1$s”</string>
+    <string name="tracker_ai_search_instead">Search instead</string>
+    <string name="tracker_ai_thinking">Choosing from what you’ve watched…</string>
+    <string name="tracker_ai_thinking_more">Choosing new ones…</string>
+    <string name="tracker_ai_failed">Gemini said no: %1$s</string>
+    <string name="tracker_ai_offline">Couldn’t reach Gemini. Check your connection.</string>
+    <string name="tracker_ai_nothing">Gemini had nothing new to suggest this time.</string>
+    <string name="tracker_search_hint_ai">A title, or what you feel like</string>
+
+    <!-- Calendar, tiles -->
+    <string name="tracker_whole_month">Whole month</string>
+    <string name="tracker_later_month">Later this month</string>
+    <string name="tracker_earlier_month">Earlier this month</string>
+    <string name="tracker_empty_day">Nothing on this day.</string>
+    <string name="tracker_left_short">%1$d left</string>
+
+    <!-- Trailers, the cast -->
+    <string name="tracker_trailer">Trailer</string>
+    <string name="tracker_trailers">Trailers and clips</string>
+    <string name="tracker_find_trailer">Find a trailer on YouTube</string>
+    <string name="tracker_open_youtube">Open in YouTube</string>
+    <string name="tracker_close">Close</string>
+    <string name="tracker_no_browser">No app to open YouTube with</string>
+    <string name="tracker_cast">Cast</string>
+    <string name="tracker_similar">More like this</string>
+
+    <!-- The Files tab -->
+    <string name="files_summary">Videos on this device and your network</string>
+    <string name="files_recent">Newest on this device</string>
+    <string name="files_recent_ask">Show the newest videos on this device here.</string>
+    <string name="files_allow">Allow</string>
+    <string name="files_device">On this device</string>
+    <string name="files_device_detail">Videos, by folder</string>
+    <string name="files_up_next">Your next episodes</string>
+    <string name="files_file_detail">Choose one</string>
+    <string name="files_link_detail">Web, SMB, WebDAV</string>
+    <string name="files_find_detail">SMB, DLNA and TorrServer</string>
+    <string name="files_add_detail">SMB, WebDAV or TorrServer</string>
 </resources>

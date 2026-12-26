@@ -146,4 +146,14 @@
     <item>standard</item>
     <item>high</item>
   </string-array>
+
+    <!-- The app's colors -->
+    <string-array name="app_colors_entries">
+        <item>@string/tracker_colors_default</item>
+        <item>@string/tracker_colors_sand</item>
+    </string-array>
+    <string-array name="app_colors_values" translatable="false">
+        <item>default</item>
+        <item>sand</item>
+    </string-array>
 </resources>

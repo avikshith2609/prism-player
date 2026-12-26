@@ -37,7 +37,7 @@ import androidx.annotation.RequiresApi;
 public class LiquidGlassDrawable extends Drawable {
 
     /** Adapted from GlassLensRenderer.LENS_AGSL (Liquid Glass Android, MIT): one shape, no touch bump. */
-    private static final String LENS_AGSL = ""
+    public static final String LENS_AGSL = ""
             + "uniform shader content;\n"
             + "uniform float  margin;\n"
             + "uniform float2 viewSize;\n"

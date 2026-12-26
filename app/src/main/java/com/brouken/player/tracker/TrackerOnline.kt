@@ -48,16 +48,44 @@ object TrackerOnline {
 
     // ---- Search
 
+    /**
+     * What's found for [query], the ones that are as good as the same first. The databases want the words as
+     * they are ("fools night" didn't find Fool Night): with no such match, it's asked again without plurals,
+     * and Cinemeta, which forgives slips, is asked too.
+     */
     fun search(context: Context, query: String, kind: Kind): List<Found> {
         if (query.isBlank()) return emptyList()
         val key = tmdbKey(context)
-        return if (key.isNotEmpty()) tmdbSearch(key, query, kind) else cinemetaSearch(query, kind)
+        val ask: (String) -> List<Found> = { if (key.isNotEmpty()) tmdbSearch(key, it, kind) else quietly { cinemetaSearch(it, kind) } }
+        val found = ArrayList(ask(query))
+        fun same() = found.any { matches(query, it.title) >= Match.SAME }
+        if (!same()) {
+            val folded = Match.folded(query)
+            if (folded.isNotEmpty() && folded != TitleLookup.normalize(query)) found += ask(folded)
+            // (Cinemeta doesn't say which are anime)
+            if (key.isNotEmpty() && kind != Kind.ANIME && !same()) {
+                found += quietly { cinemetaSearch(query, kind) }.filter { matches(query, it.title) >= 0.72 }
+            }
+        }
+        val seen = HashSet<String>()
+        return found.filter { seen.add("${it.title.type}|${TitleLookup.normalize(it.title.title)}|${it.title.year}") }
+            .sortedByDescending { if (matches(query, it.title) >= Match.SAME) 1 else 0 }
+    }
+
+    /** How well the title answers it, by its name here or its original one. */
+    fun matches(query: String, title: Title): Double =
+        maxOf(Match.score(query, title.title), title.originalTitle?.let { Match.score(query, it) } ?: 0.0)
+
+    private fun <T> quietly(ask: () -> List<T>): List<T> = try {
+        ask()
+    } catch (_: Exception) {
+        emptyList()
     }
 
     private fun tmdbSearch(key: String, query: String, kind: Kind): List<Found> {
         val q = "query=" + java.net.URLEncoder.encode(query, "UTF-8") + "&include_adult=false&language=" + language()
-        fun results(path: String, type: String?): List<Found> {
-            val body = tmdb(key, path, q) ?: return emptyList()
+        fun results(path: String, type: String?, page: Int = 1): List<Found> {
+            val body = tmdb(key, path, "$q&page=$page") ?: return emptyList()
             val array = body.optJSONArray("results") ?: return emptyList()
             return (0 until array.length()).mapNotNull { i ->
                 val o = array.getJSONObject(i)
@@ -69,11 +97,14 @@ object TrackerOnline {
             Kind.ALL -> results("/search/multi", null)
             Kind.MOVIES -> results("/search/movie", Title.MOVIE)
             Kind.TV -> results("/search/tv", Title.TV)
-            Kind.ANIME -> (results("/search/tv", Title.TV) + results("/search/movie", Title.MOVIE)).filter { it.title.anime }
+            // (picked out of everything found: two pages of shows, so there's enough left)
+            Kind.ANIME -> (results("/search/tv", Title.TV) + results("/search/movie", Title.MOVIE) + results("/search/tv", Title.TV, 2))
+                .filter { it.title.anime }
         }
     }
 
-    private fun tmdbSummary(o: JSONObject, type: String): Title {
+    /** A title as TMDB lists it (in a search, in recommendations). */
+    internal fun tmdbSummary(o: JSONObject, type: String): Title {
         val tmdb = o.optInt("id")
         val genreIds = o.optJSONArray("genre_ids")
         val animation = genreIds != null && (0 until genreIds.length()).any { genreIds.optInt(it) == 16 }
@@ -88,12 +119,22 @@ object TrackerOnline {
             releaseDate = TrackerBackup.date(o.str(if (type == Title.TV) "first_air_date" else "release_date")),
             poster = o.str("poster_path").takeIf { it.isNotBlank() && it != "null" },
             backdrop = o.str("backdrop_path").takeIf { it.isNotBlank() && it != "null" },
+            genres = if (genreIds == null) emptyList() else (0 until genreIds.length()).mapNotNull { GENRES[genreIds.optInt(it)] },
             anime = animation && language in ANIME_LANGUAGES,
             overview = o.str("overview").takeIf { it.isNotBlank() },
         )
     }
 
     private val ANIME_LANGUAGES = setOf("ja", "ko", "zh")
+
+    /** TMDB's genres by number (its lists give only these). */
+    private val GENRES = mapOf(
+        28 to "Action", 12 to "Adventure", 16 to "Animation", 35 to "Comedy", 80 to "Crime", 99 to "Documentary", 18 to "Drama",
+        10751 to "Family", 14 to "Fantasy", 36 to "History", 27 to "Horror", 10402 to "Music", 9648 to "Mystery", 10749 to "Romance",
+        878 to "Science Fiction", 10770 to "TV Movie", 53 to "Thriller", 10752 to "War", 37 to "Western", 10759 to "Action & Adventure",
+        10762 to "Kids", 10763 to "News", 10764 to "Reality", 10765 to "Sci-Fi & Fantasy", 10766 to "Soap", 10767 to "Talk",
+        10768 to "War & Politics",
+    )
 
     private fun cinemetaSearch(query: String, kind: Kind): List<Found> {
         val q = java.net.URLEncoder.encode(query, "UTF-8").replace("+", "%20")
@@ -278,6 +319,72 @@ object TrackerOnline {
         }
         return title to episodes.takeIf { it.isNotEmpty() }
     }
+
+    // ---- What a title's page has besides: trailers, the cast, others like it
+
+    class Video(val key: String, val name: String, val type: String)
+    class Person(val name: String, val role: String, val photo: String?)
+    class Extras(val videos: List<Video>, val cast: List<Person>, val similar: List<Title>)
+
+    private val VIDEO_KEY = Regex("[A-Za-z0-9_-]{6,20}")
+    private val VIDEO_ORDER = listOf("Trailer", "Teaser", "Clip", "Featurette", "Opening Credits", "Behind the Scenes")
+
+    fun extras(context: Context, title: Title): Extras? {
+        val key = tmdbKey(context)
+        val tmdb = if (key.isEmpty()) null else title.tmdb ?: title.imdb?.let { findTmdb(key, it, title.type) }
+        if (tmdb == null) {
+            // Without TMDB: Cinemeta knows the trailers
+            val path = if (title.isShow) "series" else "movie"
+            val trailers = cinemetaGet("$CINEMETA/meta/$path/${title.imdb ?: return null}.json", 24)?.optJSONObject("meta")?.optJSONArray("trailers")
+            val videos = objects(trailers).map { Video(it.str("source"), it.str("type").ifEmpty { "Trailer" }, "Trailer") }
+                .filter { VIDEO_KEY.matches(it.key) }.distinctBy { it.key }
+            return Extras(videos, emptyList(), emptyList())
+        }
+        val spoken = Locale.getDefault().language
+        val languages = listOf(spoken, "en", "ja", "null").distinct().joinToString(",")
+        val path = if (title.isShow) "/tv/$tmdb" else "/movie/$tmdb"
+        val people = if (title.isShow) "aggregate_credits" else "credits"
+        val o = tmdb(key, path, "append_to_response=videos,$people,recommendations&include_video_language=$languages&language=" + language()) ?: return null
+        var videos = videos(o.optJSONObject("videos"))
+        if (videos.isEmpty() && title.isShow) {
+            // (many shows have theirs with a season: the last one's, else the first's)
+            val last = o.optInt("number_of_seasons", 1)
+            for (season in listOf(last, 1).distinct().filter { it > 0 }) {
+                videos = videos(tmdb(key, "/tv/$tmdb/season/$season/videos", "include_video_language=$languages&language=" + language()))
+                if (videos.isNotEmpty()) break
+            }
+        }
+        val cast = objects(o.optJSONObject(people)?.optJSONArray("cast")).take(16).map {
+            Person(it.str("name"), it.str("character").ifEmpty { it.optJSONArray("roles")?.optJSONObject(0)?.str("character").orEmpty() },
+                it.str("profile_path").takeIf { p -> p.startsWith("/") })
+        }.filter { it.name.isNotEmpty() }
+        return Extras(videos, cast, recommended(o.optJSONObject("recommendations"), title.type).map { it.title }.take(16))
+    }
+
+    private fun videos(o: JSONObject?): List<Video> = objects(o?.optJSONArray("results"))
+        .filter { it.str("site") == "YouTube" && VIDEO_KEY.matches(it.str("key")) && it.str("type") in VIDEO_ORDER }
+        // (the trailers first, the official ones before the others)
+        .sortedWith(compareBy({ VIDEO_ORDER.indexOf(it.str("type")) }, { !it.optBoolean("official") }))
+        .map { Video(it.str("key"), it.str("name"), it.str("type")) }.distinctBy { it.key }.take(10)
+
+    /** A recommendation from TMDB, with how it's rated and by how many. */
+    class Suggested(val title: Title, val rating: Double, val votes: Int)
+
+    private fun recommended(o: JSONObject?, type: String): List<Suggested> = objects(o?.optJSONArray("results")).map {
+        Suggested(tmdbSummary(it, it.str("media_type").takeIf { t -> t == Title.TV || t == Title.MOVIE } ?: type),
+            it.optDouble("vote_average", 0.0), it.optInt("vote_count"))
+    }.filter { it.title.title.isNotEmpty() }
+
+    /** What TMDB recommends to those who liked [title]. */
+    fun recommendations(context: Context, title: Title): List<Suggested> {
+        val key = tmdbKey(context)
+        val tmdb = title.tmdb ?: return emptyList()
+        if (key.isEmpty()) return emptyList()
+        return recommended(tmdb(key, (if (title.isShow) "/tv/" else "/movie/") + "$tmdb/recommendations", "language=" + language()), title.type)
+    }
+
+    private fun objects(array: JSONArray?): List<JSONObject> =
+        if (array == null) emptyList() else (0 until array.length()).mapNotNull { array.optJSONObject(it) }
 
     // ---- Keeping the library up to date
 

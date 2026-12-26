@@ -4,6 +4,9 @@ import android.app.Activity
 import android.app.Application
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.content.pm.ApplicationInfo
+import android.content.pm.ResolveInfo
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.RenderNode
@@ -11,7 +14,12 @@ import android.net.Uri
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
+import android.widget.EditText
 import android.widget.TextView
+import androidx.preference.PreferenceManager
+import androidx.recyclerview.widget.RecyclerView
+import com.brouken.player.FilesActivity
+import com.brouken.player.SettingsActivity
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -65,7 +73,27 @@ class TrackerScreensTest {
         assertEquals(8, TrackerStore.allEntries().size)
         checkLibrary()
 
-        for (screen in listOf("w1480dp-h924dp-xlarge-land-night-xhdpi", "w924dp-h1480dp-xlarge-port-notnight-xhdpi", "w384dp-h832dp-port-night-xxhdpi")) {
+        // (a phone or tablet: with an app to choose files, which TV boxes don't have)
+        val files = ActivityInfo().apply {
+            packageName = "com.android.documentsui"
+            name = "Picker"
+            applicationInfo = ApplicationInfo().apply { packageName = "com.android.documentsui" }
+        }
+        @Suppress("DEPRECATION")
+        shadowOf(context.packageManager).addResolveInfoForIntent(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("video/*"),
+            ResolveInfo().apply { activityInfo = files })
+
+        // Recommendations worked out before, so none are asked for
+        PreferenceManager.getDefaultSharedPreferences(context).edit().putString("tmdbKey", "test").putString("geminiKey", "test").commit()
+        context.getSharedPreferences("tracker", Context.MODE_PRIVATE).edit().putLong("refreshedAt", System.currentTimeMillis()).commit()
+        val film = Title("movie:tmdb900", Title.MOVIE, 900, null, "A Suggested Film", releaseDate = "2019-05-01")
+        Recommender.save(context, "for_you", listOf(Recommender.Pick(film, listOf("Lately", "Weekly"), null)))
+        Recommender.save(context, "ai", listOf(Recommender.Pick(film.copy(id = "tv:tmdb901", type = Title.TV, tmdb = 901, title = "A Suggested Show"),
+            emptyList(), "You finished Lately in days, and this has the same slow dread.")))
+
+        for ((i, screen) in listOf("w1691dp-h1056dp-xlarge-land-night-xhdpi", "w1056dp-h1691dp-xlarge-port-notnight-xhdpi", "w1056dp-h1691dp-xlarge-port-night-xhdpi",
+            "w384dp-h832dp-port-night-xxhdpi").withIndex()) {
+            Look.set(context, if (i % 2 == 0) Look.SAND else Look.DEFAULT)
             RuntimeEnvironment.setQualifiers(screen)
             screens(screen)
         }
@@ -110,10 +138,41 @@ class TrackerScreensTest {
         assertTrue(texts(activity).any { it.text.toString() == "Seen Film" })
         click(activity, "Calendar")
         until { layout(activity); all(activity).any { it is MonthView } }
+        settle(activity)
         dump("$name calendar", activity)
+        val list = all(activity).first { it is RecyclerView } as RecyclerView
+        assertEquals("the calendar opens at its top", 0, list.computeVerticalScrollOffset())
         click(activity, "Search")
+        until { layout(activity); texts(activity).any { it.text.toString() == "A Suggested Show" } && texts(activity).any { it.text.toString() == "A Suggested Film" } }
         dump("$name search", activity)
+        // Named with a slip, and in the library: found with no database at all
+        val field = all(activity).first { it is EditText } as EditText
+        field.setText("latelys")
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(500))
+        until { layout(activity); texts(activity).any { it.text.toString() == "Lately" } }
+        dump("$name search/latelys", activity)
+        click(activity, "More options")
+        dump("$name menu", activity)
+        click(activity, "Colors")
+        assertTrue(texts(activity).any { it.text.toString() == "Sand" })
+        dump("$name colors", activity)
         controller.pause().stop().destroy()
+
+        val files = Robolectric.buildActivity(FilesActivity::class.java).setup()
+        settle(files.get())
+        dump("$name files", files.get())
+        assertTrue(texts(files.get()).any { it.text.toString() == "Open a link" })
+        click(files.get(), "Movies")
+        val next = shadowOf(files.get()).nextStartedActivity
+        assertEquals(TrackerActivity::class.java.name, next.component!!.className)
+        assertEquals(TrackerActivity.TAB_MOVIES, next.getIntExtra(TrackerActivity.EXTRA_TAB, -1))
+        assertTrue("Files gives way to the tab", files.get().isFinishing)
+        files.pause().stop().destroy()
+
+        val settings = Robolectric.buildActivity(SettingsActivity::class.java, Intent().putExtra("scrollTo", AiPicks.KEY)).setup()
+        settle(settings.get())
+        dump("$name settings", settings.get())
+        settings.pause().stop().destroy()
 
         for (id in listOf("tv:tt99999911", "movie:tt99999901")) {
             val title = Robolectric.buildActivity(TitleActivity::class.java, Intent().putExtra(TitleActivity.EXTRA_ID, id)).setup()

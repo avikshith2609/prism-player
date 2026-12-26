@@ -38,6 +38,10 @@ public class SettingsActivity extends AppCompatActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        // (before anything touches the window, which takes its background from the theme)
+        if (com.brouken.player.tracker.Look.isSand(this)) {
+            setTheme(R.style.Theme_Prism_Settings_Sand);
+        }
 
         if (Build.VERSION.SDK_INT >= 29) {
             getWindow().getDecorView().setSystemUiVisibility(
@@ -202,6 +206,30 @@ public class SettingsActivity extends AppCompatActivity {
                 });
             }
 
+            // Gemini key (the tracker's AI picks): likewise
+            androidx.preference.EditTextPreference preferenceGemini = findPreference(com.brouken.player.tracker.AiPicks.KEY);
+            if (preferenceGemini != null) {
+                preferenceGemini.setSummaryProvider(preference -> {
+                    final String key = ((androidx.preference.EditTextPreference) preference).getText();
+                    return getString(key == null || key.trim().isEmpty()
+                            ? R.string.pref_gemini_key_summary_empty : R.string.pref_gemini_key_summary_set);
+                });
+                preferenceGemini.setOnBindEditTextListener(editText -> {
+                    editText.setSingleLine(true);
+                    editText.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                            | android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);
+                });
+            }
+
+            // The app's colors: shown at once
+            final ListPreference colors = findPreference(com.brouken.player.tracker.Look.KEY);
+            if (colors != null) {
+                colors.setOnPreferenceChangeListener((preference, value) -> {
+                    requireView().post(() -> requireActivity().recreate());
+                    return true;
+                });
+            }
+
             Preference preferenceAutoPiP = findPreference("autoPiP");
             if (preferenceAutoPiP != null) {
                 preferenceAutoPiP.setEnabled(Utils.isPiPSupported(this.getContext()));
@@ -308,7 +336,7 @@ public class SettingsActivity extends AppCompatActivity {
                     // MissingResourceException: Couldn't find 3-letter language code for zz
                     String key = locale.getISO3Language();
                     String language = locale.getDisplayLanguage();
-                    int length = language.offsetByCodePoints(0, 1);
+                    int length = language.isEmpty() ? 0 : language.offsetByCodePoints(0, 1);
                     if (!language.isEmpty()) {
                         language = language.substring(0, length).toUpperCase(locale) + language.substring(length);
                     }

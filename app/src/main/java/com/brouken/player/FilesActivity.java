@@ -35,6 +35,20 @@ import android.widget.TextView;
 import androidx.annotation.Nullable;
 import androidx.documentfile.provider.DocumentFile;
 
+import com.brouken.player.tracker.Episode;
+import com.brouken.player.tracker.Frost;
+import com.brouken.player.tracker.Look;
+import com.brouken.player.tracker.NavBar;
+import com.brouken.player.tracker.Posters;
+import com.brouken.player.tracker.ShowSummary;
+import com.brouken.player.tracker.Title;
+import com.brouken.player.tracker.TitleActivity;
+import com.brouken.player.tracker.TrackerActivity;
+import com.brouken.player.tracker.TrackerOnline;
+import com.brouken.player.tracker.TrackerStore;
+import com.brouken.player.tracker.Ui;
+import com.brouken.player.widget.WatchHistory;
+
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -44,7 +58,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * The start page (Just+ Player's Files, Network and Favorites, in Prism Player's glass): continue the
+ * The files page (Just+ Player's Files, Network and Favorites): a tab of the app beside the tracker's, in the
+ * same look ({@link Ui}); on a TV, the front page, in the player's own glass. Continue the
  * last video, the videos on the device, a file or a link, the network places (SMB, WebDAV, DLNA,
  * TorrServer; found on the network or typed in) and the favorites. A folder's videos play as a
  * playlist, each resuming where it was left. Opened from the launcher, phone or TV (Just+ issue 212);
@@ -54,6 +69,7 @@ public class FilesActivity extends Activity {
 
     private static final int REQUEST_FILE = 1;
     private static final int REQUEST_VIDEOS_PERMISSION = 2;
+    private static final int REQUEST_RECENT_PERMISSION = 3;
     private static final String BUCKET_SCHEME = "prism-bucket";
 
     private static final String[] VIDEO_EXTENSIONS = {"mkv", "mp4", "m4v", "mov", "avi", "webm", "ts", "m2ts",
@@ -61,6 +77,10 @@ public class FilesActivity extends Activity {
 
     private Prefs prefs;
     private boolean tv;
+    /** The app's look, as in the tracker (not on a TV: null). */
+    @Nullable
+    private Ui ui;
+    private FrameLayout root;
     private ScrollView scroll;
     private LinearLayout content;
     private final ArrayDeque<Screen> stack = new ArrayDeque<>();
@@ -122,9 +142,10 @@ public class FilesActivity extends Activity {
         super.onCreate(savedInstanceState);
         prefs = new Prefs(this);
         tv = Utils.isTvBox(this);
-        final FrameLayout root = new FrameLayout(this);
-        // Pure black, as the player around the video: the glass shows by its light
-        root.setBackgroundColor(Color.BLACK);
+        ui = tv ? null : new Ui(this);
+        root = new FrameLayout(this);
+        // (on a TV pure black, as the player around the video: the glass shows by its light)
+        root.setBackgroundColor(ui != null ? ui.getPage() : Color.BLACK);
         scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.setClipToPadding(false);
@@ -135,27 +156,121 @@ public class FilesActivity extends Activity {
         root.addView(scroll, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
         // Content clear of the status and navigation bars, and of a TV's overscan
-        final int side = tv ? dp(48) : dp(20);
+        final int side = tv ? dp(48) : dp(getResources().getConfiguration().smallestScreenWidthDp >= 600 ? 28 : 18);
+        final View settings;
+        final NavBar nav;
+        if (ui != null) {
+            settings = ui.glassButton(scroll, R.drawable.tracker_settings, getString(R.string.pref_title),
+                    v -> startActivity(new Intent(this, SettingsActivity.class)));
+            root.addView(settings, new FrameLayout.LayoutParams(dp(44), dp(44), Gravity.TOP | Gravity.END));
+            nav = new NavBar(ui, scroll, this::openTab);
+            root.addView(nav, new FrameLayout.LayoutParams(dp(480), dp(NavBar.HEIGHT), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
+            nav.select(TrackerActivity.TAB_FILES);
+            // (a page as wide as it is now: its columns fit it)
+            root.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+                if (r - l != or - ol) {
+                    root.post(() -> {
+                        root.requestApplyInsets();
+                        if (stack.isEmpty()) {
+                            showHome();
+                        }
+                    });
+                }
+            });
+        } else {
+            settings = null;
+            nav = null;
+        }
         root.setOnApplyWindowInsetsListener((view, insets) -> {
             final int top = insets.getSystemWindowInsetTop();
             final int bottom = insets.getSystemWindowInsetBottom();
-            scroll.setPadding(side + insets.getSystemWindowInsetLeft(), top + dp(tv ? 27 : 16),
+            if (ui != null) {
+                pageSides = 2 * side + insets.getSystemWindowInsetLeft() + insets.getSystemWindowInsetRight();
+                scroll.setPadding(side + insets.getSystemWindowInsetLeft(), top, side + insets.getSystemWindowInsetRight(),
+                        NavBar.room(ui, bottom));
+                final FrameLayout.LayoutParams at = (FrameLayout.LayoutParams) settings.getLayoutParams();
+                at.topMargin = top + dp(10);
+                at.setMarginEnd(side - dp(4) + insets.getSystemWindowInsetRight());
+                settings.setLayoutParams(at);
+                nav.place(pageWidth(), insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetRight(), bottom);
+                return insets;
+            }
+            scroll.setPadding(side + insets.getSystemWindowInsetLeft(), top + dp(27),
                     side + insets.getSystemWindowInsetRight(), bottom + dp(24));
             return insets;
         });
         setContentView(root);
         getWindow().setStatusBarColor(Color.TRANSPARENT);
         getWindow().setNavigationBarColor(Color.TRANSPARENT);
-        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-                | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+        int bars = View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION;
+        if (ui != null && !ui.getNight()) {
+            bars |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            if (Build.VERSION.SDK_INT >= 26) {
+                bars |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            }
+        }
+        getWindow().getDecorView().setSystemUiVisibility(bars);
+        if (ui != null && Build.VERSION.SDK_INT >= 29) {
+            getWindow().setNavigationBarContrastEnforced(false);
+        }
+    }
+
+    @Override
+    public void onConfigurationChanged(@androidx.annotation.NonNull android.content.res.Configuration configuration) {
+        super.onConfigurationChanged(configuration);
+        // (from light to dark: other colors)
+        final boolean night = (configuration.uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+        if (ui != null && night != ui.getNight()) {
+            recreate();
+        }
+    }
+
+    /** What the page's sides take (its margins, a cutout). */
+    private int pageSides;
+
+    private int pageWidth() {
+        return root.getWidth() > 0 ? root.getWidth() : getResources().getDisplayMetrics().widthPixels;
+    }
+
+    /** Another tab: a page of the tracker's, with no sliding, as if it were one app page. */
+    private void openTab(int index) {
+        if (index == TrackerActivity.TAB_FILES) {
+            if (!stack.isEmpty()) {
+                stack.clear();
+                showHome();
+            }
+            scroll.smoothScrollTo(0, 0);
+            return;
+        }
+        startActivity(new Intent(this, TrackerActivity.class).putExtra(TrackerActivity.EXTRA_TAB, index)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
+        finish();
+    }
+
+    @Override
+    public void finish() {
+        super.finish();
+        if (ui != null) {
+            overridePendingTransition(0, 0);
+        }
     }
 
     @Override
     protected void onResume() {
         super.onResume();
         prefs = new Prefs(this);
+        if (ui != null && !Look.current(this).equals(ui.getLook())) {
+            recreate();
+            return;
+        }
         if (stack.isEmpty()) {
             showHome();
+        }
+        if (ui != null) {
+            loadNextUp();
+            loadRecent();
         }
         // A newer release, at most every 12 hours
         Updater.checkNow(this);
@@ -207,6 +322,10 @@ public class FilesActivity extends Activity {
         updateBack();
         generation++;
         content.removeAllViews();
+        if (ui != null) {
+            showTiles();
+            return;
+        }
         // Header: the icon and the name, settings on the right
         final LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
@@ -301,6 +420,409 @@ public class FilesActivity extends Activity {
         }
     }
 
+    // ---- The start page on a phone or a tablet: tiles, in the tracker's look
+
+    /** The newest videos on the device (null: not looked up, or not allowed to). */
+    @Nullable
+    private List<Recent> recent;
+    private final android.util.LruCache<Uri, android.graphics.Bitmap> thumbnails =
+            new android.util.LruCache<Uri, android.graphics.Bitmap>(24 * 1024 * 1024) {
+                @Override
+                protected int sizeOf(Uri key, android.graphics.Bitmap value) {
+                    return value.getByteCount();
+                }
+            };
+
+    private static final class Recent {
+        final Uri uri;
+        final String name;
+        final long durationMs;
+
+        Recent(Uri uri, String name, long durationMs) {
+            this.uri = uri;
+            this.name = name;
+            this.durationMs = durationMs;
+        }
+    }
+
+    private static String videosPermission() {
+        return Build.VERSION.SDK_INT >= 33 ? "android.permission.READ_MEDIA_VIDEO" : Manifest.permission.READ_EXTERNAL_STORAGE;
+    }
+
+    private boolean mayReadVideos() {
+        return Build.VERSION.SDK_INT < 23 || checkSelfPermission(videosPermission()) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    /** The shows being watched lately, from the tracker (null: not looked up yet). */
+    @Nullable
+    private List<ShowSummary> nextUp;
+
+    private void loadNextUp() {
+        TrackerStore.INSTANCE.init(this);
+        com.brouken.player.info.TitleLookup.init(this);
+        TrackerStore.INSTANCE.snapshot(snapshot -> {
+            final List<ShowSummary> shows = snapshot.getUpNext();
+            final boolean same = shows.equals(nextUp);
+            nextUp = shows;
+            if (!same && stack.isEmpty() && !isDestroyed()) {
+                showHome();
+            }
+            return kotlin.Unit.INSTANCE;
+        });
+    }
+
+    private void loadRecent() {
+        if (!mayReadVideos()) {
+            return;
+        }
+        io.execute(() -> {
+            final List<Recent> list = new ArrayList<>();
+            try (Cursor cursor = getContentResolver().query(MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+                    new String[]{MediaStore.Video.Media._ID, MediaStore.Video.Media.DISPLAY_NAME, MediaStore.Video.Media.DURATION},
+                    null, null, MediaStore.Video.Media.DATE_ADDED + " DESC")) {
+                while (cursor != null && cursor.moveToNext() && list.size() < 24) {
+                    list.add(new Recent(ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, cursor.getLong(0)),
+                            cursor.getString(1) != null ? cursor.getString(1) : "?", cursor.getLong(2)));
+                }
+            } catch (RuntimeException ignored) {
+            }
+            main.post(() -> {
+                boolean same = recent != null && recent.size() == list.size();
+                for (int i = 0; same && i < list.size(); i++) {
+                    same = recent.get(i).uri.equals(list.get(i).uri);
+                }
+                recent = list;
+                if (!same && stack.isEmpty() && !isDestroyed()) {
+                    showHome();
+                }
+            });
+        });
+    }
+
+    private void showTiles() {
+        final TextView title = ui.text(30, ui.getText(), ui.getBold(), 1);
+        title.setText(R.string.tracker_tab_files);
+        final TextView under = ui.text(14, ui.getSecondary(), ui.getRegular(), 1);
+        under.setText(R.string.files_summary);
+        final LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.VERTICAL);
+        header.setGravity(Gravity.BOTTOM);
+        header.setPadding(dp(4), 0, dp(56), dp(12));
+        header.addView(title);
+        final LinearLayout.LayoutParams below = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        below.topMargin = dp(5);
+        header.addView(under, below);
+        content.addView(header, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(82)));
+
+        // What was playing last, beside what can be opened (above it on a phone)
+        final List<View> open = new ArrayList<>();
+        open.add(tile(R.drawable.ncp_home_video, getString(R.string.files_device), getString(R.string.files_device_detail), this::openDeviceVideos));
+        open.add(tile(R.drawable.ncp_home_file, getString(R.string.home_open_file), getString(R.string.files_file_detail), this::pickFile));
+        open.add(tile(R.drawable.ncp_home_link, getString(R.string.home_open_link), getString(R.string.files_link_detail), this::askLink));
+        open.add(tile(R.drawable.tracker_play, getString(R.string.home_join_room), getString(R.string.home_join_room_detail), this::askRoom));
+        final int usable = pageWidth() - pageSides;
+        final View last = lastPlayed();
+        if (last != null && usable >= dp(760)) {
+            final LinearLayout both = new LinearLayout(this);
+            both.setClipChildren(false);
+            final int height = dp(2 * TILE + GAP);
+            both.addView(last, new LinearLayout.LayoutParams(0, height, 1));
+            final LinearLayout beside = new LinearLayout(this);
+            beside.setOrientation(LinearLayout.VERTICAL);
+            beside.setClipChildren(false);
+            grid(beside, open, 2);
+            final LinearLayout.LayoutParams right = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+            right.setMarginStart(dp(GAP));
+            both.addView(beside, right);
+            content.addView(both);
+        } else {
+            if (last != null) {
+                content.addView(last, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.min(usable * 9 / 16, dp(300))));
+                space(GAP);
+            }
+            grid(content, open, usable >= dp(760) ? 4 : 2);
+        }
+
+        // The next episodes of the shows being watched
+        if (nextUp != null && !nextUp.isEmpty()) {
+            heading(getString(R.string.files_up_next));
+            final List<View> shows = new ArrayList<>();
+            final int columns = columns(200, 2);
+            final int width = (usable - (columns - 1) * dp(GAP)) / columns;
+            for (ShowSummary show : nextUp.subList(0, Math.min(nextUp.size(), columns * 2))) {
+                shows.add(showTile(show, width, width * 9 / 16));
+            }
+            grid(content, shows, columns);
+        }
+
+        // The newest videos on the device
+        if (!mayReadVideos()) {
+            heading(getString(R.string.files_recent));
+            final LinearLayout note = new LinearLayout(this);
+            note.setGravity(Gravity.CENTER_VERTICAL);
+            note.setBackground(ui.surface(22));
+            note.setPadding(dp(18), dp(12), dp(8), dp(12));
+            final TextView text = ui.text(14, ui.getSecondary(), ui.getRegular(), 0);
+            text.setText(R.string.files_recent_ask);
+            note.addView(text, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+            note.addView(ui.link(getString(R.string.files_allow), v -> {
+                requestPermissions(new String[]{videosPermission()}, REQUEST_RECENT_PERMISSION);
+                return kotlin.Unit.INSTANCE;
+            }));
+            content.addView(note);
+        } else if (recent != null && !recent.isEmpty()) {
+            heading(getString(R.string.files_recent));
+            final List<View> videos = new ArrayList<>();
+            final int columns = columns(200, 2);
+            final int width = (usable - (columns - 1) * dp(GAP)) / columns;
+            for (Recent video : recent.subList(0, Math.min(recent.size(), Math.max(6, columns * 3)))) {
+                videos.add(videoTile(video, width, width * 9 / 16));
+            }
+            grid(content, videos, columns);
+        }
+
+        final List<Favorites.Favorite> favorites = Favorites.all(this);
+        if (!favorites.isEmpty()) {
+            heading(getString(R.string.home_favorites));
+            final List<View> stars = new ArrayList<>();
+            for (Favorites.Favorite favorite : favorites) {
+                final Entry entry = new Entry(favorite.name, null, favorite.folder ? R.drawable.ncp_home_folder : R.drawable.ncp_home_video,
+                        favorite.uri, favorite.folder);
+                entry.open = () -> openFavorite(favorite);
+                entry.menu = () -> favoriteMenu(favorite.name, favorite.uri, favorite.folder);
+                stars.add(row(entry, false));
+            }
+            grid(content, stars, Math.min(columns(300, 1), stars.size()));
+        }
+
+        heading(getString(R.string.home_network));
+        final List<View> network = new ArrayList<>();
+        for (NetworkPlaces.Place place : NetworkPlaces.all(this)) {
+            network.add(row(placeEntry(place), false));
+        }
+        for (Entry entry : found) {
+            network.add(row(entry, false));
+        }
+        final Entry search = new Entry(getString(R.string.home_find_servers), getString(R.string.files_find_detail), R.drawable.ncp_home_search, null, false);
+        search.open = this::discover;
+        network.add(row(search, false));
+        final Entry add = new Entry(getString(R.string.home_add_server), getString(R.string.files_add_detail), R.drawable.ncp_home_add, null, false);
+        add.open = () -> askServer(null);
+        network.add(row(add, false));
+        grid(content, network, Math.min(columns(300, 1), network.size()));
+    }
+
+    private static final int GAP = 12;
+    private static final int TILE = 140;
+
+    /** How many columns at least so wide (dp) fit the page. */
+    private int columns(int leastDp, int fewest) {
+        final int usable = pageWidth() - pageSides;
+        return Math.max(fewest, (usable + dp(GAP)) / (dp(leastDp) + dp(GAP)));
+    }
+
+    /** The views side by side, so many to a line, all as wide; those of a line as tall as the tallest. */
+    private void grid(LinearLayout into, List<View> views, int columns) {
+        for (int i = 0; i < views.size(); i += columns) {
+            final LinearLayout line = new LinearLayout(this);
+            line.setClipChildren(false);
+            for (int j = 0; j < columns; j++) {
+                final View view = i + j < views.size() ? views.get(i + j) : new android.widget.Space(this);
+                // (all of a line match its tallest, the empty places too: one that didn't would set the line's height)
+                final ViewGroup.LayoutParams own = views.get(i).getLayoutParams();
+                final LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0,
+                        own != null && own.height > 0 ? own.height : ViewGroup.LayoutParams.MATCH_PARENT, 1);
+                params.setMarginStart(j == 0 ? 0 : dp(GAP));
+                line.addView(view, params);
+            }
+            final LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            at.topMargin = i == 0 ? 0 : dp(GAP);
+            into.addView(line, at);
+        }
+    }
+
+    private void heading(String title) {
+        final TextView view = ui.text(17, ui.getText(), ui.getBold(), 1);
+        view.setText(title);
+        view.setPadding(dp(4), dp(24), 0, dp(12));
+        content.addView(view);
+    }
+
+    /** An icon in a drop of glass (the accent's color). */
+    private ImageView drop(int icon, int sizeDp) {
+        final ImageView view = new ImageView(this);
+        view.setImageResource(icon);
+        view.setColorFilter(ui.getAccent());
+        final int pad = dp(sizeDp) / 4;
+        view.setPadding(pad, pad, pad, pad);
+        view.setBackground(ui.surface(sizeDp / 2f, ui.getAccentSoft()));
+        return view;
+    }
+
+    /** Something to open: its icon at the top, what it is at the bottom. */
+    private View tile(int icon, String title, String detail, Runnable open) {
+        final LinearLayout tile = new LinearLayout(this);
+        tile.setOrientation(LinearLayout.VERTICAL);
+        tile.setPadding(dp(16), dp(14), dp(14), dp(14));
+        ui.pressable(tile, ui.surface(22), 22);
+        GlassDrawable.makePressable(tile);
+        tile.addView(drop(icon, 40), new LinearLayout.LayoutParams(dp(40), dp(40)));
+        tile.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1));
+        final TextView name = ui.text(15.5f, ui.getText(), ui.getSemibold(), 1);
+        name.setText(title);
+        tile.addView(name);
+        final TextView under = ui.text(12.5f, ui.getSecondary(), ui.getRegular(), 1);
+        under.setText(detail);
+        final LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        at.topMargin = dp(4);
+        tile.addView(under, at);
+        tile.setContentDescription(title);
+        tile.setOnClickListener(v -> open.run());
+        tile.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(TILE)));
+        return tile;
+    }
+
+    /** A picture filling a tile, with what it is on frosted glass at its bottom; returns {tile, image, frost}. */
+    private Object[] pictureTile(String title, String detail, float titleSp, float radius) {
+        final FrameLayout tile = new FrameLayout(this);
+        ui.pressable(tile, ui.surface(radius), radius);
+        GlassDrawable.makePressable(tile);
+        ui.clip(tile, radius);
+        final ImageView image = new ImageView(this);
+        image.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        tile.addView(image, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        final LinearLayout caption = new LinearLayout(this);
+        caption.setOrientation(LinearLayout.VERTICAL);
+        caption.setPadding(dp(12), dp(8), dp(12), dp(8));
+        final Frost frost = new Frost(ui, radius - 6);
+        caption.setBackground(frost);
+        final TextView name = ui.text(titleSp, Color.WHITE, ui.getSemibold(), 1);
+        name.setText(title);
+        caption.addView(name);
+        if (detail != null && !detail.isEmpty()) {
+            final TextView under = ui.text(titleSp - 1.5f, 0xD9FFFFFF, ui.getRegular(), 1);
+            under.setText(detail);
+            final LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            at.topMargin = dp(3);
+            caption.addView(under, at);
+        }
+        caption.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            frost.at(l, t);
+            v.invalidate();
+        });
+        final FrameLayout.LayoutParams at = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
+        at.setMargins(dp(6), 0, dp(6), dp(6));
+        tile.addView(caption, at);
+        tile.setContentDescription(title);
+        return new Object[]{tile, image, frost, caption};
+    }
+
+    /** The video played last, on the frame it was left on; null when there's none. */
+    @Nullable
+    private View lastPlayed() {
+        final WatchHistory.Entry last = WatchHistory.latest(this);
+        if (last == null) {
+            return null;
+        }
+        final String detail = last.positionMs > 0 ? getString(R.string.home_resume_at, Utils.formatMilis(last.positionMs)) : getString(R.string.home_play_again);
+        final Object[] parts = pictureTile(last.title, last.detail.isEmpty() ? detail : last.detail + "  ·  " + detail, 16, 22);
+        final FrameLayout tile = (FrameLayout) parts[0];
+        final ImageView image = (ImageView) parts[1];
+        final Frost frost = (Frost) parts[2];
+        if (last.durationMs > 0) {
+            final View bar = ui.progress(last.positionMs / (float) last.durationMs, true);
+            final LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(3));
+            at.topMargin = dp(8);
+            ((LinearLayout) parts[3]).addView(bar, at);
+        }
+        final TextView label = ui.badge(getString(R.string.home_continue), 0xFFF4F4F4, 0x99101012);
+        final FrameLayout.LayoutParams corner = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP | Gravity.START);
+        corner.setMargins(dp(10), dp(10), 0, 0);
+        tile.addView(label, corner);
+        tile.setOnClickListener(v -> {
+            // (one another app opened: that app has the link)
+            Intent intent = last.own || last.openedBy == null ? null : getPackageManager().getLaunchIntentForPackage(last.openedBy);
+            if (intent == null) {
+                intent = new Intent(this, PlayerActivity.class);
+            }
+            startActivity(intent);
+        });
+        io.execute(() -> {
+            final android.graphics.Bitmap still = WatchHistory.still(this, last);
+            if (still != null) {
+                main.post(() -> tile.post(() -> {
+                    image.setImageBitmap(still);
+                    frost.picture(still, tile.getWidth(), tile.getHeight());
+                }));
+            }
+        });
+        return tile;
+    }
+
+    /** A show from the tracker, on a picture of its next episode. */
+    private View showTile(ShowSummary show, int width, int height) {
+        final Title title = show.getEntry().getTitle();
+        final Episode next = show.getNext();
+        final String episode = next == null ? null : next.getTitle() == null ? next.getLabel() : next.getLabel() + " · " + next.getTitle();
+        final Object[] parts = pictureTile(title.getTitle(), episode, 13.5f, 20);
+        final View tile = (View) parts[0];
+        final Frost frost = (Frost) parts[2];
+        tile.setLayoutParams(new LinearLayout.LayoutParams(width, height));
+        tile.setOnClickListener(v -> startActivity(new Intent(this, TitleActivity.class).putExtra(TitleActivity.EXTRA_ID, title.getId())));
+        final String still = next != null && next.getStill() != null ? next.getStill() : TrackerOnline.INSTANCE.backdrop(title);
+        Posters.INSTANCE.load((ImageView) parts[1], still, "w780", Math.min(780, width), Color.TRANSPARENT, picture -> {
+            frost.picture(picture, width, height);
+            return kotlin.Unit.INSTANCE;
+        });
+        return tile;
+    }
+
+    private View videoTile(Recent video, int width, int height) {
+        final int dot = video.name.lastIndexOf('.');
+        final Object[] parts = pictureTile(dot > 0 ? video.name.substring(0, dot) : video.name,
+                video.durationMs > 0 ? Utils.formatMilis(video.durationMs) : null, 13.5f, 20);
+        final View tile = (View) parts[0];
+        final ImageView image = (ImageView) parts[1];
+        final Frost frost = (Frost) parts[2];
+        tile.setLayoutParams(new LinearLayout.LayoutParams(width, height));
+        tile.setOnClickListener(v -> play(Collections.singletonList(video.uri), Collections.singletonList(video.name), 0));
+        tile.setOnLongClickListener(v -> {
+            favoriteMenu(video.name, video.uri, false);
+            return true;
+        });
+        final android.graphics.Bitmap ready = thumbnails.get(video.uri);
+        if (ready != null) {
+            image.setImageBitmap(ready);
+            frost.picture(ready, width, height);
+            return tile;
+        }
+        io.execute(() -> {
+            final android.graphics.Bitmap thumbnail = thumbnail(video.uri, width, height);
+            if (thumbnail != null) {
+                main.post(() -> {
+                    thumbnails.put(video.uri, thumbnail);
+                    image.setImageBitmap(thumbnail);
+                    frost.picture(thumbnail, width, height);
+                });
+            }
+        });
+        return tile;
+    }
+
+    @Nullable
+    private android.graphics.Bitmap thumbnail(Uri uri, int width, int height) {
+        try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                return getContentResolver().loadThumbnail(uri, new android.util.Size(width, height), null);
+            }
+            return MediaStore.Video.Thumbnails.getThumbnail(getContentResolver(), ContentUris.parseId(uri),
+                    MediaStore.Video.Thumbnails.MINI_KIND, null);
+        } catch (java.io.IOException | RuntimeException | OutOfMemoryError e) {
+            return null;
+        }
+    }
+
     private Entry placeEntry(NetworkPlaces.Place place) {
         final String address = NetworkFiles.address(place.uri());
         final Entry entry = new Entry(place.name, protocolName(place.scheme) + (address != null ? "  ·  " + address : ""),
@@ -350,7 +872,13 @@ public class FilesActivity extends Activity {
         back.setImageResource(R.drawable.ncp_back);
         back.setColorFilter(Color.WHITE);
         back.setPadding(dp(10), dp(10), dp(10), dp(10));
-        back.setBackground(LiquidGlassDrawable.onBlack(this, GlassDrawable.SHAPE_OVAL, 0));
+        if (ui != null) {
+            header.setPadding(0, dp(12), dp(56), 0);
+            back.setColorFilter(ui.getText());
+            ui.pressable(back, ui.surface(22), 22);
+        } else {
+            back.setBackground(LiquidGlassDrawable.onBlack(this, GlassDrawable.SHAPE_OVAL, 0));
+        }
         back.setFocusable(true);
         back.setContentDescription(getString(R.string.home_back));
         GlassDrawable.makePressable(back);
@@ -467,10 +995,8 @@ public class FilesActivity extends Activity {
     // ---- Videos on this device (MediaStore, by folder)
 
     private void openDeviceVideos() {
-        final String permission = Build.VERSION.SDK_INT >= 33 ? "android.permission.READ_MEDIA_VIDEO"
-                : Manifest.permission.READ_EXTERNAL_STORAGE;
-        if (Build.VERSION.SDK_INT >= 23 && checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{permission}, REQUEST_VIDEOS_PERMISSION);
+        if (!mayReadVideos()) {
+            requestPermissions(new String[]{videosPermission()}, REQUEST_VIDEOS_PERMISSION);
             return;
         }
         push(new Screen(getString(R.string.home_device_videos), this::buckets, null));
@@ -479,6 +1005,12 @@ public class FilesActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQUEST_RECENT_PERMISSION) {
+            if (mayReadVideos()) {
+                loadRecent();
+            }
+            return;
+        }
         if (requestCode == REQUEST_VIDEOS_PERMISSION) {
             // Even refused (or partly allowed): the videos the app may see are listed
             push(new Screen(getString(R.string.home_device_videos), this::buckets, null));
@@ -907,6 +1439,15 @@ public class FilesActivity extends Activity {
     // ---- Views
 
     private void addRows(List<Entry> entries) {
+        if (ui != null) {
+            // (side by side where there's room)
+            final List<View> rows = new ArrayList<>();
+            for (Entry entry : entries) {
+                rows.add(row(entry, false));
+            }
+            grid(content, rows, columns(330, 1));
+            return;
+        }
         for (Entry entry : entries) {
             content.addView(row(entry, false));
             space(8);
@@ -918,14 +1459,23 @@ public class FilesActivity extends Activity {
         final LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(16), dp(big ? 16 : 12), dp(14), dp(big ? 16 : 12));
-        row.setBackground(LiquidGlassDrawable.onBlack(this, GlassDrawable.SHAPE_ROUND_RECT, 22));
+        if (ui != null) {
+            ui.pressable(row, ui.surface(20), 20);
+            row.setMinimumHeight(dp(66));
+        } else {
+            row.setBackground(LiquidGlassDrawable.onBlack(this, GlassDrawable.SHAPE_ROUND_RECT, 22));
+        }
         row.setFocusable(true);
         row.setClickable(true);
         GlassDrawable.makePressable(row);
-        final ImageView icon = new ImageView(this);
-        icon.setImageResource(entry.icon);
-        icon.setColorFilter(Color.WHITE);
-        row.addView(icon, new LinearLayout.LayoutParams(dp(big ? 30 : 24), dp(big ? 30 : 24)));
+        if (ui != null) {
+            row.addView(drop(entry.icon, 40), new LinearLayout.LayoutParams(dp(40), dp(40)));
+        } else {
+            final ImageView icon = new ImageView(this);
+            icon.setImageResource(entry.icon);
+            icon.setColorFilter(Color.WHITE);
+            row.addView(icon, new LinearLayout.LayoutParams(dp(big ? 30 : 24), dp(big ? 30 : 24)));
+        }
         final LinearLayout texts = new LinearLayout(this);
         texts.setOrientation(LinearLayout.VERTICAL);
         texts.setPadding(dp(14), 0, dp(8), 0);
@@ -943,6 +1493,9 @@ public class FilesActivity extends Activity {
         if (entry.folder) {
             final ImageView chevron = new ImageView(this);
             chevron.setImageResource(R.drawable.ncp_home_chevron);
+            if (ui != null) {
+                chevron.setColorFilter(ui.getSecondary());
+            }
             row.addView(chevron, new LinearLayout.LayoutParams(dp(20), dp(20)));
         }
         if (entry.open != null) {
@@ -985,7 +1538,8 @@ public class FilesActivity extends Activity {
     private TextView text(String text, int sp, int color, boolean bold) {
         final TextView view = new TextView(this);
         view.setText(text);
-        view.setTextColor(color);
+        // (the page's own colors, light or dark, for the TV's white ones)
+        view.setTextColor(ui == null ? color : color == 0x99FFFFFF ? ui.getSecondary() : ui.getText());
         view.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
         view.setTypeface(Typeface.create(bold ? "sans-serif-medium" : "sans-serif", Typeface.NORMAL));
         return view;
