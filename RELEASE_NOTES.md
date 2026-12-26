@@ -1,6 +1,6 @@
 ### What's new
 - **Now playing widget: a bigger cover:** in a square-ish widget the album cover now fills the whole widget, edge to edge, with the song, the artist and the buttons over its lower part. The line with the app's name is gone (the other layouts too).
-- **Video widget: tidier beside the frame:** the title, progress and buttons now run exactly from the top to the bottom of the video's frame (no empty gap above the buttons, and the buttons no longer sit below the frame), and the buttons are centred.
+- **Widgets with the picture at the side: no gap, buttons centred:** the title, the artist (or progress) and the buttons now sit together, centred beside the cover or the video's frame, instead of the buttons dropping to the bottom with an empty gap above them; the buttons are centred under the text. For music and video alike.
 - **Home screen widgets:** two widgets in Samsung's style, like Garasu's, any size you like (the layout changes as you resize it, from a slim strip to a big card), with One UI's blurred wallpaper behind them:
   - *Now playing*: what's playing in any app (Apple Music, Spotify…), with its album cover and previous, play/pause and next track. It needs you to allow Prism Player to see what's playing (Android's Notification access; it reads nothing else): tap the widget to allow it.
   - *Video*: a video playing in another app (with back and forward 10 s), or the one you last watched in Prism Player, with the frame you left it on and how far you got; a tap continues it (a video Nuvio opened opens Nuvio, which has the link).
