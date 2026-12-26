@@ -144,6 +144,10 @@
     <string name="pref_mdblist_key">MDBList API key</string>
     <string name="pref_mdblist_key_summary_empty">Not set: IMDb, and the Rotten Tomatoes critics score of films (from Wikidata). For the audience score, and the scores of shows, add a free MDBList key (mdblist.com, Preferences, API key; Nuvio uses the same kind of key).</string>
     <string name="pref_mdblist_key_summary_set">Set: Rotten Tomatoes critics and audience scores are shown.</string>
+    <string name="pref_app_colors">Colors</string>
+    <string name="pref_gemini_key">Gemini API key (AI picks)</string>
+    <string name="pref_gemini_key_summary_empty">Not set. With a free key from Google AI Studio (aistudio.google.com, Get API key), Search has picks chosen by an AI from what you\'ve watched, and you can ask it for something. The titles you\'ve watched, their dates and your ratings are sent to Google; on its free tier, Google may use them to improve its products.</string>
+    <string name="pref_gemini_key_summary_set">Set: AI picks are in Search. The titles you\'ve watched, their dates and your ratings are sent to Google for them.</string>
     <string name="pref_tmdb_key">TMDB API key (details in your language)</string>
     <string name="pref_tmdb_key_summary_empty">Not set: the summary, episode title and genres are in English. To have them (and the title logo, when there is one) in your device\'s language, add a free TMDB API key or read access token (themoviedb.org, Settings, API; Nuvio uses the same kind of key).</string>
     <string name="pref_tmdb_key_summary_set">Set: the summary, episode title, genres and logo are in your device\'s language when TMDB has them.</string>

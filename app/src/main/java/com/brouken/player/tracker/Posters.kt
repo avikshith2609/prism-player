@@ -30,22 +30,26 @@ object Posters {
 
     /**
      * Shows the picture at [path] (a TMDB path or an address) in [view], [widthPx] wide; [placeholder] until
-     * then (and if there's none). A view reused for another picture stops waiting for the last one.
+     * then (and if there's none). A view reused for another picture stops waiting for the last one. [onPicture]
+     * gets the picture as it's shown (null while there's none).
      */
-    fun load(view: ImageView, path: String?, size: String, widthPx: Int, placeholder: Int) {
+    fun load(view: ImageView, path: String?, size: String, widthPx: Int, placeholder: Int, onPicture: ((Bitmap?) -> Unit)? = null) {
         (view.getTag(TAG) as? Job)?.cancel()
         val url = TrackerOnline.image(path, size)
         view.setTag(TAG_URL, url)
         if (url == null) {
             view.setImageDrawable(null)
             view.setBackgroundColor(placeholder)
+            onPicture?.invoke(null)
             return
         }
         val key = "$widthPx|$url"
         cache.get(key)?.let {
             view.setImageBitmap(it)
+            onPicture?.invoke(it)
             return
         }
+        onPicture?.invoke(null)
         view.setImageDrawable(null)
         view.setBackgroundColor(placeholder)
         view.setTag(TAG, scope.launch {
@@ -58,11 +62,31 @@ object Posters {
                 cache.put(key, bitmap)
                 if (view.getTag(TAG_URL) == url) {
                     view.setImageBitmap(bitmap)
+                    onPicture?.invoke(bitmap)
                     view.alpha = 0f
                     view.animate().alpha(1f).setDuration(180).start()
                 }
             }
         })
+    }
+
+    /** The picture alone, for a view that draws it itself. Not called when there's none. */
+    fun fetch(path: String?, size: String, widthPx: Int, onPicture: (Bitmap) -> Unit) {
+        val url = TrackerOnline.image(path, size) ?: return
+        val key = "$widthPx|$url"
+        cache.get(key)?.let {
+            onPicture(it)
+            return
+        }
+        scope.launch {
+            val bitmap = try {
+                withContext(io) { download(url, widthPx) }
+            } catch (_: Exception) {
+                null
+            } ?: return@launch
+            cache.put(key, bitmap)
+            onPicture(bitmap)
+        }
     }
 
     private fun download(url: String, widthPx: Int): Bitmap? {

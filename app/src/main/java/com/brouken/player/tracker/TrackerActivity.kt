@@ -4,10 +4,10 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
-import android.graphics.Canvas
+import android.content.res.ColorStateList
 import android.graphics.Color
-import android.graphics.Paint
 import android.graphics.Rect
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -19,7 +19,6 @@ import android.text.TextWatcher
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
-import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
@@ -30,15 +29,14 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.PopupMenu
 import android.widget.TextView
 import android.widget.Toast
-import androidx.preference.PreferenceManager
 import androidx.recyclerview.widget.DefaultItemAnimator
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.brouken.player.AppLanguage
 import com.brouken.player.FilesActivity
+import com.brouken.player.GlassDrawable
 import com.brouken.player.R
 import com.brouken.player.SettingsActivity
 import com.brouken.player.Updater
@@ -46,8 +44,8 @@ import com.brouken.player.info.TitleLookup
 import java.util.Calendar
 
 /**
- * Prism Player's front page: the shows and movies being followed (Sofa Time's and TV Time's job), in
- * Samsung's One UI look, with glass bars. The player's own start page (files, the network) is a tab away.
+ * Prism Player's front page: the shows and movies being followed (Sofa Time's and TV Time's job), what's
+ * coming, a search and what to watch next. The player's own start page (files, the network) is a tab away.
  */
 class TrackerActivity : Activity() {
 
@@ -56,13 +54,14 @@ class TrackerActivity : Activity() {
     private lateinit var list: RecyclerView
     private lateinit var grid: GridLayoutManager
     private val adapter = Rows()
-    private lateinit var topGlass: GlassPanel
-    private lateinit var topRow: LinearLayout
+    private lateinit var topFade: View
+    private lateinit var titlePill: GlassPanel
     private lateinit var smallTitle: TextView
+    private lateinit var more: GlassPanel
     private lateinit var sticky: FrameLayout
-    private lateinit var nav: GlassPanel
-    private val navItems = ArrayList<View>()
+    private lateinit var nav: NavBar
     private var snack: GlassPanel? = null
+    private val backs = Backs(this)
     private val main = Handler(Looper.getMainLooper())
 
     private var tab = TAB_SHOWS
@@ -79,14 +78,31 @@ class TrackerActivity : Activity() {
     private var searchGeneration = 0
     private var updating = false
 
+    /** What to watch next, from what's been watched ([Recommender]) and from the AI ([AiPicks]). */
+    private val forYou = Suggestions()
+    private val ai = Suggestions()
+    /** What was asked of the AI in the search field, and its answer. */
+    private var wish: String? = null
+    private val wished = Suggestions()
+
+    private class Suggestions {
+        var picks: List<Recommender.Pick>? = null
+        var loading = false
+        var asked = false
+        var error: String? = null
+    }
+
     private var insetTop = 0
     private var insetBottom = 0
     private var insetLeft = 0
     private var insetRight = 0
     private var stickyHeight = 0
-    private var headerHeight = 0
     private var posterCols = 3
-    private var cardCols = 1
+    private var tileCols = 2
+    private var airCols = 1
+    private var posterHeight = 0
+    private var tileWidth = 0
+    private var tileHeight = 0
     private var builtWidth = 0
 
     private class Found(val title: Title, val libraryId: String?)
@@ -107,30 +123,30 @@ class TrackerActivity : Activity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        if (Look.isSand(this)) setTheme(R.style.Theme_Prism_Tracker_Sand)
         super.onCreate(savedInstanceState)
         ui = Ui(this)
         TrackerStore.init(this)
         TitleLookup.init(this)
-        savedInstanceState?.let {
-            tab = it.getInt("tab", tab)
-            showSegment = it.getInt("shows", 0)
-            movieSegment = it.getInt("movies", 0)
-            searchKind = it.getInt("kind", 0)
-            query = it.getString("query", "") ?: ""
-            month.timeInMillis = it.getLong("month", month.timeInMillis)
+        if (savedInstanceState != null) {
+            tab = savedInstanceState.getInt("tab", tab)
+            showSegment = savedInstanceState.getInt("shows", 0)
+            movieSegment = savedInstanceState.getInt("movies", 0)
+            searchKind = savedInstanceState.getInt("kind", 0)
+            query = savedInstanceState.getString("query", "") ?: ""
+            month.timeInMillis = savedInstanceState.getLong("month", month.timeInMillis)
+        } else {
+            tab = intent.getIntExtra(EXTRA_TAB, tab)
         }
         edgeToEdge()
 
         root = FrameLayout(this)
         root.setBackgroundColor(ui.page)
+        root.clipChildren = false
 
         grid = GridLayoutManager(this, 1)
         grid.spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
-            override fun getSpanSize(position: Int): Int = when (adapter.rows.getOrNull(position)?.span) {
-                Span.CARD -> posterCols
-                Span.POSTER -> cardCols
-                else -> grid.spanCount
-            }
+            override fun getSpanSize(position: Int): Int = grid.spanCount / columns(adapter.rows.getOrNull(position)?.span ?: Span.FULL)
         }
         list = RecyclerView(this)
         list.layoutManager = grid
@@ -149,32 +165,45 @@ class TrackerActivity : Activity() {
         list.addOnLayoutChangeListener { _, l, _, r, _, _, _, _, _ ->
             if (r - l != builtWidth) {
                 builtWidth = r - l
-                columns()
+                layoutChrome()
                 list.post { rebuild() }
             }
             placeChrome()
         }
         root.addView(list, FrameLayout.LayoutParams(-1, -1))
 
-        topGlass = GlassPanel(ui, list, 0f, false)
-        topGlass.glass = 0f
-        root.addView(topGlass, FrameLayout.LayoutParams(-1, ui.dp(56)))
-
-        topRow = LinearLayout(this)
-        topRow.orientation = LinearLayout.HORIZONTAL
-        topRow.gravity = Gravity.CENTER_VERTICAL
-        smallTitle = ui.text(19f, ui.text, ui.semibold)
-        smallTitle.alpha = 0f
-        topRow.addView(smallTitle, LinearLayout.LayoutParams(0, -2, 1f))
-        topRow.addView(ui.iconButton(R.drawable.tracker_more, getString(R.string.tracker_more)) { menu(it) })
-        root.addView(topRow, FrameLayout.LayoutParams(-1, ui.dp(56)))
+        // What goes under the glass at the top fades into the page
+        topFade = View(this)
+        topFade.alpha = 0f
+        topFade.background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(ui.page and 0x00FFFFFF or (0xE6 shl 24),
+            ui.page and 0x00FFFFFF or (0x99 shl 24), ui.page and 0x00FFFFFF))
+        root.addView(topFade, FrameLayout.LayoutParams(-1, 0))
 
         sticky = FrameLayout(this)
-        root.addView(sticky, FrameLayout.LayoutParams(-1, ui.dp(56), Gravity.TOP))
+        sticky.clipChildren = false
+        root.addView(sticky, FrameLayout.LayoutParams(0, 0, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
 
-        nav = GlassPanel(ui, list, 32f, true)
-        buildNav()
-        root.addView(nav, FrameLayout.LayoutParams(ui.dp(480), ui.dp(66), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
+        titlePill = GlassPanel(ui, list, -1f, Glass.BAR)
+        smallTitle = ui.text(16.5f, ui.text, ui.semibold)
+        titlePill.addView(smallTitle, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER).apply { marginStart = ui.dp(18); marginEnd = ui.dp(18) })
+        titlePill.setOnClickListener { list.smoothScrollToPosition(0) }
+        titlePill.visibility = View.INVISIBLE
+        root.addView(titlePill, FrameLayout.LayoutParams(-2, ui.dp(44), Gravity.TOP or Gravity.START))
+
+        more = ui.glassButton(list, R.drawable.tracker_more, getString(R.string.tracker_more), { menu(it) })
+        root.addView(more, FrameLayout.LayoutParams(ui.dp(44), ui.dp(44), Gravity.TOP or Gravity.END))
+
+        nav = NavBar(ui, list) { index ->
+            when (index) {
+                TAB_FILES -> {
+                    startActivity(Intent(this, FilesActivity::class.java))
+                    still()
+                }
+                tab -> list.smoothScrollToPosition(0)
+                else -> showTab(index, true)
+            }
+        }
+        root.addView(nav, FrameLayout.LayoutParams(ui.dp(480), ui.dp(NavBar.HEIGHT), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
 
         root.setOnApplyWindowInsetsListener { _, insets ->
             readInsets(insets)
@@ -186,8 +215,25 @@ class TrackerActivity : Activity() {
         showTab(tab, false)
     }
 
+    /** No sliding between tabs that are pages of their own. */
+    @Suppress("DEPRECATION")
+    private fun still() = overridePendingTransition(0, 0)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        val wanted = intent.getIntExtra(EXTRA_TAB, -1)
+        if (wanted in TAB_SHOWS..TAB_SEARCH && wanted != tab) showTab(wanted, false)
+        if (wanted >= 0) still()
+    }
+
     override fun onResume() {
         super.onResume()
+        if (Look.current(this) != ui.look) {
+            recreate()
+            return
+        }
+        // (keys may have been added in the settings)
+        if (tab == TAB_SEARCH) loadSuggestions(false)
         refreshFromDatabases(false)
         // A newer release, at most every 12 hours
         Updater.checkNow(this)
@@ -208,35 +254,19 @@ class TrackerActivity : Activity() {
         outState.putLong("month", month.timeInMillis)
     }
 
-    private val back: Any? = if (Build.VERSION.SDK_INT >= 33) android.window.OnBackInvokedCallback { showTab(TAB_SHOWS, true) } else null
-    private var backRegistered = false
-
-    /** Back goes to the first tab, then leaves. */
-    private fun updateBack() {
-        if (Build.VERSION.SDK_INT < 33) return
-        val want = tab != TAB_SHOWS
-        if (want == backRegistered) return
-        backRegistered = want
-        val callback = back as android.window.OnBackInvokedCallback
-        if (want) onBackInvokedDispatcher.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback)
-        else onBackInvokedDispatcher.unregisterOnBackInvokedCallback(callback)
-    }
-
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        if (tab != TAB_SHOWS) {
-            showTab(TAB_SHOWS, true)
-        } else {
-            @Suppress("DEPRECATION")
-            super.onBackPressed()
-        }
+        @Suppress("DEPRECATION")
+        if (!backs.handle()) super.onBackPressed()
     }
 
     // ---- The window
 
     private fun edgeToEdge() {
         val window = window
+        @Suppress("DEPRECATION")
         window.statusBarColor = Color.TRANSPARENT
+        @Suppress("DEPRECATION")
         window.navigationBarColor = Color.TRANSPARENT
         if (Build.VERSION.SDK_INT >= 29) {
             window.isNavigationBarContrastEnforced = false
@@ -245,10 +275,8 @@ class TrackerActivity : Activity() {
         window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(ui.page))
         if (Build.VERSION.SDK_INT >= 30) {
             window.setDecorFitsSystemWindows(false)
-            val light = if (ui.night) 0 else WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
-                WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-            window.decorView.windowInsetsController?.setSystemBarsAppearance(light, WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
-                WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS)
+            val both = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+            window.decorView.windowInsetsController?.setSystemBarsAppearance(if (ui.night) 0 else both, both)
         } else {
             @Suppress("DEPRECATION")
             var flags = View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
@@ -291,179 +319,134 @@ class TrackerActivity : Activity() {
 
     private fun margin() = ui.dp(if (resources.configuration.smallestScreenWidthDp >= 600) 28 else 18)
 
+    private fun pageWidth() = list.width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels
+
+    /** Room for the title, the tabs and the menu in one row. */
+    private fun roomy() = pageWidth() >= ui.dp(840)
+
     private fun layoutChrome() {
-        val bar = ui.dp(56)
-        if (builtWidth > 0) columns()
-        topRow.layoutParams = (topRow.layoutParams as FrameLayout.LayoutParams).apply { height = insetTop + bar }
-        topRow.setPadding(margin() + insetLeft, insetTop, margin() - ui.dp(12) + insetRight, 0)
-        topGlass.layoutParams = (topGlass.layoutParams as FrameLayout.LayoutParams).apply { height = insetTop + bar + stickyHeight }
-        sticky.layoutParams = (sticky.layoutParams as FrameLayout.LayoutParams).apply { height = stickyHeight }
-        val width = root.width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels
-        nav.layoutParams = (nav.layoutParams as FrameLayout.LayoutParams).apply {
-            this.width = minOf(width - ui.dp(32) - insetLeft - insetRight, ui.dp(520))
-            bottomMargin = insetBottom + ui.dp(14)
+        val width = pageWidth()
+        val side = margin()
+        val inBar = insetTop + ui.dp((BAR - 44) / 2)
+        titlePill.layoutParams = (titlePill.layoutParams as FrameLayout.LayoutParams).apply {
+            topMargin = inBar
+            marginStart = side + insetLeft - ui.dp(4)
         }
+        more.layoutParams = (more.layoutParams as FrameLayout.LayoutParams).apply {
+            topMargin = inBar
+            marginEnd = side + insetRight - ui.dp(4)
+        }
+        // The tabs between the title and the menu where there's room, across the page where there isn't
+        val most = if (roomy()) minOf(ui.dp(640), width - 2 * (side + ui.dp(130)) - insetLeft - insetRight) else width - 2 * side - insetLeft - insetRight
+        sticky.layoutParams = (sticky.layoutParams as FrameLayout.LayoutParams).apply {
+            this.width = most
+            height = stickyHeight
+        }
+        topFade.layoutParams = (topFade.layoutParams as FrameLayout.LayoutParams).apply { height = stuckAt() + stickyHeight + ui.dp(22) }
+        nav.place(width, insetLeft, insetRight, insetBottom)
         snack?.let { s ->
-            s.layoutParams = (s.layoutParams as FrameLayout.LayoutParams).apply { bottomMargin = insetBottom + ui.dp(14 + 66 + 12) }
+            s.layoutParams = (s.layoutParams as FrameLayout.LayoutParams).apply { bottomMargin = snackBottom() }
         }
-        list.setPadding(0, insetTop + bar, 0, 0)
-        val height = root.height.takeIf { it > 0 } ?: resources.displayMetrics.heightPixels
-        val landscape = width > height
-        val header = if (landscape) ui.dp(104) else (height * 0.24f).toInt().coerceIn(ui.dp(128), ui.dp(232))
-        if (header != headerHeight) {
-            headerHeight = header
-            rebuild()
-        }
+        if (list.paddingTop != insetTop) list.setPadding(0, insetTop, 0, 0)
+        if (builtWidth > 0) measureColumns()
         placeChrome()
     }
 
-    private fun columns() {
-        val usable = builtWidth / ui.density - 2 * (margin() + maxOf(insetLeft, insetRight)) / ui.density
-        posterCols = maxOf(3, ((usable + 14) / (118 + 14)).toInt())
-        cardCols = maxOf(1, ((usable + 14) / (330 + 14)).toInt())
-        grid.spanCount = posterCols * cardCols
+    private fun snackBottom() = insetBottom + ui.dp(NavBar.HEIGHT + NavBar.BELOW + 12)
+
+    private fun columns(span: Span) = when (span) {
+        Span.FULL -> 1
+        Span.POSTER -> posterCols
+        Span.TILE -> tileCols
+        Span.WIDE -> airCols
     }
 
-    /** The tabs ride with the page until they reach the top bar, then stay; the glass shows once something's under it. */
+    private fun measureColumns() {
+        val usable = builtWidth - 2 * margin() - insetLeft - insetRight
+        val gap = ui.dp(GAP)
+        fun fit(least: Int, few: Int) = maxOf(few, (usable + gap) / (ui.dp(least) + gap))
+        posterCols = fit(118, 3)
+        tileCols = fit(200, 2)
+        airCols = fit(330, 1)
+        posterHeight = Math.round((usable - (posterCols - 1) * gap) / posterCols * 1.5f)
+        tileWidth = (usable - (tileCols - 1) * gap) / tileCols
+        tileHeight = tileWidth * 3 / 4
+        fun gcd(a: Int, b: Int): Int = if (b == 0) a else gcd(b, a % b)
+        fun lcm(a: Int, b: Int) = a / gcd(a, b) * b
+        val spans = lcm(lcm(posterCols, tileCols), airCols)
+        if (grid.spanCount != spans) grid.spanCount = spans
+    }
+
+    /** Where the tabs stop as the page scrolls. */
+    private fun stuckAt() = insetTop + ui.dp(if (roomy()) (BAR - 46) / 2 - 8 else BAR - 8)
+
+    /** The tabs ride with the page until they reach the top, then stay, the page going under their glass. */
     private fun placeChrome() {
-        val bar = insetTop + ui.dp(56)
         val stickyIndex = adapter.rows.indexOfFirst { it is StickyRow }
-        var y = bar
-        if (stickyIndex >= 0) {
-            val holder = list.findViewHolderForAdapterPosition(stickyIndex)
-            if (holder != null) {
-                y = maxOf(bar, holder.itemView.top)
-            } else if (grid.findFirstVisibleItemPosition() in 0 until stickyIndex) {
-                y = root.height
-            }
-        }
-        sticky.translationY = y.toFloat()
-        val stuck = y <= bar
-        val scrolled = list.computeVerticalScrollOffset()
-        topGlass.glass = scrolled / ui.dp(20f).toFloat()
-        topGlass.glassBottom = if (stuck && stickyHeight > 0) bar + stickyHeight else bar
-        val headerHolder = list.findViewHolderForAdapterPosition(0)
-        val fade = if (headerHeight > 0) (scrolled / (headerHeight * 0.6f)).coerceIn(0f, 1f) else 1f
-        headerHolder?.itemView?.alpha = 1f - fade
-        smallTitle.alpha = ((scrolled - headerHeight * 0.55f) / (headerHeight * 0.3f)).coerceIn(0f, 1f)
-    }
-
-    // ---- The bottom bar
-
-    private fun buildNav() {
-        val row = LinearLayout(this)
-        row.orientation = LinearLayout.HORIZONTAL
-        row.setPadding(ui.dp(6), ui.dp(6), ui.dp(6), ui.dp(6))
-        val items = listOf(
-            R.drawable.tracker_tv to R.string.tracker_tab_shows,
-            R.drawable.tracker_movie to R.string.tracker_tab_movies,
-            R.drawable.tracker_calendar to R.string.tracker_tab_calendar,
-            R.drawable.tracker_search to R.string.tracker_tab_search,
-            R.drawable.tracker_folder to R.string.tracker_tab_files,
-        )
-        items.forEachIndexed { index, (icon, label) ->
-            val item = LinearLayout(this)
-            item.orientation = LinearLayout.VERTICAL
-            item.gravity = Gravity.CENTER
-            val image = ui.icon(icon, ui.secondary, 24)
-            image.layoutParams = LinearLayout.LayoutParams(ui.dp(24), ui.dp(24))
-            item.addView(image)
-            val text = ui.text(11.5f, ui.secondary, ui.medium)
-            text.text = getString(label)
-            text.gravity = Gravity.CENTER
-            item.addView(text, LinearLayout.LayoutParams(-2, -2).apply { topMargin = ui.dp(3) })
-            ui.pressable(item, null, 26f)
-            item.contentDescription = getString(label)
-            item.setOnClickListener {
-                if (index == TAB_FILES) {
-                    startActivity(Intent(this, FilesActivity::class.java))
-                } else if (index == tab) {
-                    list.smoothScrollToPosition(0)
-                } else {
-                    showTab(index, true)
-                }
-            }
-            navItems += item
-            row.addView(item, LinearLayout.LayoutParams(0, -1, 1f))
-        }
-        nav.addView(row, FrameLayout.LayoutParams(-1, -1))
-    }
-
-    private fun styleNav() {
-        navItems.forEachIndexed { index, item ->
-            val chosen = index == tab
-            val color = if (chosen) ui.accent else ui.secondary
-            val group = item as LinearLayout
-            (group.getChildAt(0) as ImageView).imageTintList = android.content.res.ColorStateList.valueOf(color)
-            (group.getChildAt(1) as TextView).apply {
-                setTextColor(color)
-                typeface = if (chosen) ui.bold else ui.medium
-            }
-            ui.pressable(item, if (chosen) ui.rounded(if (ui.night) 0x29FFFFFF else 0x14000000, 26f) else null, 26f)
-        }
+        val holder = if (stickyIndex >= 0) list.findViewHolderForAdapterPosition(stickyIndex) else null
+        sticky.translationY = maxOf(stuckAt(), holder?.itemView?.top ?: 0).toFloat()
+        val header = list.findViewHolderForAdapterPosition(0)?.itemView
+        val scrolled = if (header != null) (insetTop - header.top).toFloat() else Float.MAX_VALUE
+        header?.alpha = (1f - scrolled / ui.dp(44)).coerceIn(0f, 1f)
+        topFade.alpha = (scrolled / ui.dp(30)).coerceIn(0f, 1f)
+        val pill = ((scrolled - ui.dp(30)) / ui.dp(26)).coerceIn(0f, 1f)
+        titlePill.alpha = pill
+        titlePill.visibility = if (pill > 0f) View.VISIBLE else View.INVISIBLE
     }
 
     // ---- Tabs
 
     private fun showTab(index: Int, user: Boolean) {
         tab = index
-        styleNav()
-        updateBack()
-        smallTitle.text = getString(when (tab) {
-            TAB_MOVIES -> R.string.tracker_tab_movies
-            TAB_CALENDAR -> R.string.tracker_tab_calendar
-            TAB_SEARCH -> R.string.tracker_tab_search
-            else -> R.string.tracker_tab_shows
-        })
+        nav.select(tab)
+        // Back goes to the first tab, then leaves
+        backs.base = if (tab != TAB_SHOWS) ({ showTab(TAB_SHOWS, true) }) else null
+        smallTitle.text = title()
         sticky.removeAllViews()
-        stickyHeight = ui.dp(60)
-        val content: View = when (tab) {
-            TAB_SHOWS -> ui.segments(listOf(getString(R.string.tracker_watching), getString(R.string.tracker_upcoming),
+        stickyHeight = ui.dp(8 + 46 + 8)
+        when (tab) {
+            TAB_SHOWS -> bar(Segments(ui, listOf(getString(R.string.tracker_watching), getString(R.string.tracker_upcoming),
                 getString(R.string.tracker_watchlist), getString(R.string.tracker_completed), getString(R.string.tracker_stopped)),
-                showSegment) { showSegment = it; rebuild(); list.scrollToPosition(0) }
-            TAB_MOVIES -> ui.segments(listOf(getString(R.string.tracker_watchlist), getString(R.string.tracker_upcoming),
-                getString(R.string.tracker_watched)), movieSegment) { movieSegment = it; rebuild(); list.scrollToPosition(0) }
-            TAB_CALENDAR -> monthBar()
+                showSegment) { showSegment = it; toTop() }, 8, 46)
+            TAB_MOVIES -> bar(Segments(ui, listOf(getString(R.string.tracker_watchlist), getString(R.string.tracker_upcoming),
+                getString(R.string.tracker_watched)), movieSegment) { movieSegment = it; toTop() }, 8, 46)
+            TAB_CALENDAR -> bar(monthBar(), 8, 46)
             else -> {
-                stickyHeight = ui.dp(60 + 52)
-                searchBar(user)
-            }
-        }
-        val frame = FrameLayout(this)
-        val maxWidth = ui.dp(if (tab == TAB_SEARCH) 720 else 620)
-        frame.addView(content, FrameLayout.LayoutParams(-1, if (tab == TAB_SEARCH) -1 else ui.dp(42), Gravity.CENTER).apply {
-            if (tab == TAB_SEARCH) {
-                topMargin = ui.dp(6)
-                bottomMargin = ui.dp(8)
-            }
-        })
-        sticky.addView(frame, FrameLayout.LayoutParams(-1, -1).apply {
-            val side = margin()
-            leftMargin = side + insetLeft
-            rightMargin = side + insetRight
-        })
-        frame.addOnLayoutChangeListener { v, l, _, r, _, _, _, _, _ ->
-            val p = (v.layoutParams as FrameLayout.LayoutParams)
-            val extra = maxOf(0, (r - l) - maxWidth) / 2
-            if (extra > 0 && p.width == -1) {
-                p.width = maxWidth
-                p.gravity = Gravity.CENTER_HORIZONTAL
-                v.post { v.layoutParams = p }
+                stickyHeight = ui.dp(8 + 48 + 8 + 44 + 8)
+                bar(searchField(), 8, 48)
+                bar(Segments(ui, listOf(getString(R.string.tracker_all), getString(R.string.tracker_tab_movies), getString(R.string.tracker_tv),
+                    getString(R.string.tracker_anime)), searchKind) {
+                    searchKind = it
+                    if (query.isEmpty() || wish != null) toTop() else search()
+                }, 8 + 48 + 8, 44)
             }
         }
         layoutChrome()
         if (tab != TAB_SEARCH) hideKeyboard()
-        list.scrollToPosition(0)
+        if (tab == TAB_CALENDAR && user) selectedDay = 0
         load()
+        toTop()
+    }
+
+    /** A capsule of glass with [content] in it, at the top of the page under the title. */
+    private fun bar(content: View, top: Int, height: Int) {
+        val glass = GlassPanel(ui, list, -1f, Glass.BAR)
+        glass.addView(content, FrameLayout.LayoutParams(-1, -1))
+        sticky.addView(glass, FrameLayout.LayoutParams(-1, ui.dp(height)).apply { topMargin = ui.dp(top) })
+    }
+
+    private fun toTop() {
         rebuild()
+        list.scrollToPosition(0)
     }
 
     private fun monthBar(): View {
         val row = LinearLayout(this)
         row.orientation = LinearLayout.HORIZONTAL
         row.gravity = Gravity.CENTER_VERTICAL
+        row.setPadding(ui.dp(4), 0, ui.dp(6), 0)
         row.addView(ui.iconButton(R.drawable.tracker_chevron_left, getString(R.string.tracker_previous_month)) { moveMonth(-1) })
-        val label = ui.text(18f, ui.text, ui.semibold)
+        val label = ui.text(17f, ui.text, ui.semibold)
         label.gravity = Gravity.CENTER
         label.text = Dates.month(month)
         label.tag = "month"
@@ -483,23 +466,19 @@ class TrackerActivity : Activity() {
         sticky.findViewWithTag<TextView>("month")?.text = Dates.month(month)
         calendar = null
         load()
-        rebuild()
-        list.scrollToPosition(0)
+        toTop()
     }
 
-    private fun searchBar(focus: Boolean): View {
-        val column = LinearLayout(this)
-        column.orientation = LinearLayout.VERTICAL
+    private fun searchField(): View {
         val field = LinearLayout(this)
         field.orientation = LinearLayout.HORIZONTAL
         field.gravity = Gravity.CENTER_VERTICAL
-        field.background = ui.rounded(ui.raised, 24f)
-        field.setPadding(ui.dp(14), 0, ui.dp(4), 0)
-        field.addView(ui.icon(R.drawable.tracker_search, ui.secondary, 22))
+        field.setPadding(ui.dp(16), 0, ui.dp(4), 0)
+        field.addView(ui.icon(R.drawable.tracker_search, ui.onGlass, 22), LinearLayout.LayoutParams(ui.dp(22), ui.dp(22)))
         val edit = EditText(this)
         edit.background = null
-        edit.hint = getString(R.string.tracker_search_hint)
-        edit.setHintTextColor(ui.secondary)
+        edit.hint = getString(if (AiPicks.key(this).isEmpty()) R.string.tracker_search_hint else R.string.tracker_search_hint_ai)
+        edit.setHintTextColor(ui.onGlass)
         edit.setTextColor(ui.text)
         edit.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
         edit.isSingleLine = true
@@ -509,7 +488,7 @@ class TrackerActivity : Activity() {
         edit.setSelection(query.length)
         edit.setPadding(ui.dp(10), 0, ui.dp(4), 0)
         field.addView(edit, LinearLayout.LayoutParams(0, -1, 1f))
-        val clear = ui.iconButton(R.drawable.tracker_close, getString(R.string.tracker_clear), ui.secondary) { edit.setText("") }
+        val clear = ui.iconButton(R.drawable.tracker_close, getString(R.string.tracker_clear), ui.onGlass) { edit.setText("") }
         clear.layoutParams = LinearLayout.LayoutParams(ui.dp(40), ui.dp(40))
         clear.visibility = if (query.isEmpty()) View.GONE else View.VISIBLE
         field.addView(clear)
@@ -522,6 +501,7 @@ class TrackerActivity : Activity() {
                 clear.visibility = if (text.isEmpty()) View.GONE else View.VISIBLE
                 if (text == query) return
                 query = text
+                wish = null
                 main.removeCallbacks(search)
                 main.postDelayed(search, 380)
             }
@@ -534,24 +514,12 @@ class TrackerActivity : Activity() {
                 true
             } else false
         }
-        column.addView(field, LinearLayout.LayoutParams(-1, ui.dp(48)))
-        val kinds = ui.segments(listOf(getString(R.string.tracker_all), getString(R.string.tracker_tab_movies),
-            getString(R.string.tracker_tv), getString(R.string.tracker_anime)), searchKind) {
-            searchKind = it
-            search()
-        }
-        column.addView(kinds, LinearLayout.LayoutParams(-1, ui.dp(42)).apply { topMargin = ui.dp(10) })
-        if (focus && query.isEmpty()) {
-            edit.post {
-                edit.requestFocus()
-                (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(edit, 0)
-            }
-        }
-        return column
+        return field
     }
 
     private fun hideKeyboard() {
         (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(root.windowToken, 0)
+        list.requestFocus()
     }
 
     // ---- Data
@@ -561,25 +529,25 @@ class TrackerActivity : Activity() {
             TrackerStore.snapshot { s ->
                 snapshot = s
                 rebuild()
+                if (tab == TAB_SEARCH) loadSuggestions(false)
             }
         }
         if (tab == TAB_CALENDAR && calendar == null) loadCalendar()
-        if (tab == TAB_SEARCH && results == null && query.isNotEmpty() && !searching) search()
+        if (tab == TAB_SEARCH) {
+            loadSuggestions(false)
+            if (results == null && query.isNotEmpty() && !searching) search()
+        }
     }
 
     private fun loadCalendar() {
-        run {
-            val first = calendar == null
-            val start = month.clone() as Calendar
-            val end = (month.clone() as Calendar).apply { add(Calendar.MONTH, 1); add(Calendar.DAY_OF_MONTH, -1) }
-            val from = Dates.iso(start)
-            val to = Dates.iso(end)
-            TrackerStore.run({ CalendarData(from, TrackerStore.airing(from, to), TrackerStore.releasing(from, to)) }) { data ->
-                if (data.from == Dates.iso(month)) {
-                    calendar = data
-                    rebuild()
-                    if (first) scrollToToday()
-                }
+        val start = month.clone() as Calendar
+        val end = (month.clone() as Calendar).apply { add(Calendar.MONTH, 1); add(Calendar.DAY_OF_MONTH, -1) }
+        val from = Dates.iso(start)
+        val to = Dates.iso(end)
+        TrackerStore.run({ CalendarData(from, TrackerStore.airing(from, to), TrackerStore.releasing(from, to)) }) { data ->
+            if (data.from == Dates.iso(month)) {
+                calendar = data
+                rebuild()
             }
         }
     }
@@ -591,25 +559,44 @@ class TrackerActivity : Activity() {
         if (text.isEmpty()) {
             results = null
             searching = false
-            rebuild()
+            toTop()
             return
         }
         searching = true
         rebuild()
+        val app = applicationContext
+        val mine = library(text, kind)
         Library.net.execute {
             val found = try {
-                TrackerOnline.search(this, text, kind).map { Found(it.title, TrackerOnline.libraryId(it.title)) }
+                TrackerOnline.search(app, text, kind).map { Found(it.title, TrackerOnline.libraryId(it.title)) }
             } catch (_: Exception) {
                 emptyList()
             }
             main.post {
                 if (generation == searchGeneration && !isDestroyed) {
-                    results = found
+                    // What's in the library already first: it's what's looked for the most, and it's sure
+                    results = mine + found.filter { f -> f.libraryId == null || mine.none { it.libraryId == f.libraryId } }
                     searching = false
                     rebuild()
                 }
             }
         }
+    }
+
+    /** What's in the library by that name (or one much like it). */
+    private fun library(text: String, kind: TrackerOnline.Kind): List<Found> {
+        val s = snapshot ?: return emptyList()
+        val titles = s.shows.map { it.entry.title } + s.movies.map { it.entry.title }
+        return titles.asSequence().filter { ofKind(it, kind) || kind == TrackerOnline.Kind.TV && it.isShow }
+            .map { it to TrackerOnline.matches(text, it) }.filter { it.second >= 0.86 }
+            .sortedByDescending { it.second }.take(8).map { Found(it.first, it.first.id) }.toList()
+    }
+
+    private fun ofKind(title: Title, kind: TrackerOnline.Kind) = when (kind) {
+        TrackerOnline.Kind.ALL -> true
+        TrackerOnline.Kind.MOVIES -> !title.isShow
+        TrackerOnline.Kind.TV -> title.isShow && !title.anime
+        TrackerOnline.Kind.ANIME -> title.anime
     }
 
     private fun refreshFromDatabases(asked: Boolean) {
@@ -640,6 +627,76 @@ class TrackerActivity : Activity() {
         }
     }
 
+    // ---- What to watch next
+
+    /** The recommendations: the ones kept at once, new ones when they're old (or [asked] for). */
+    private fun loadSuggestions(asked: Boolean) {
+        val s = snapshot ?: return
+        if (TrackerOnline.tmdbKey(this).isNotEmpty() && s.shows.size + s.movies.size > 0) {
+            suggest(forYou, "for_you", 24, asked) { Recommender.work(it, s) ?: throw AiPicks.Failed(getString(R.string.tracker_update_failed)) }
+        }
+        if (AiPicks.key(this).isNotEmpty() && s.shows.size + s.movies.size > 0) suggest(ai, "ai", 72, false) { AiPicks.ask(it, s, null) }
+    }
+
+    private fun suggest(to: Suggestions, name: String, hours: Int, asked: Boolean, work: (Context) -> List<Recommender.Pick>) {
+        if (to.loading || (to.asked && !asked)) return
+        to.asked = true
+        to.loading = true
+        to.error = null
+        val app = applicationContext
+        Library.net.execute {
+            val kept = Recommender.kept(app, name)
+            if (kept != null) main.post {
+                if (to.picks == null) to.picks = kept.first
+                rebuild()
+            }
+            val fresh = kept != null && System.currentTimeMillis() - kept.second < hours * 3600_000L
+            var error: String? = null
+            val picks = if (fresh && !asked) kept!!.first else try {
+                work(app)
+            } catch (e: Exception) {
+                error = e.message ?: getString(R.string.tracker_update_failed)
+                null
+            }
+            main.post {
+                to.loading = false
+                if (picks != null) to.picks = picks
+                to.error = error
+                if (!isDestroyed) rebuild()
+            }
+        }
+        rebuild()
+    }
+
+    /** Asks the AI for what's typed in the search field. */
+    private fun askAi(text: String) {
+        val s = snapshot ?: return
+        hideKeyboard()
+        wish = text
+        wished.picks = null
+        wished.error = null
+        wished.loading = true
+        toTop()
+        val app = applicationContext
+        Library.net.execute {
+            var error: String? = null
+            val picks = try {
+                AiPicks.ask(app, s, text)
+            } catch (e: Exception) {
+                error = e.message ?: getString(R.string.tracker_update_failed)
+                null
+            }
+            main.post {
+                if (wish == text && !isDestroyed) {
+                    wished.loading = false
+                    wished.picks = picks
+                    wished.error = error
+                    rebuild()
+                }
+            }
+        }
+    }
+
     // ---- What's shown
 
     private fun rebuild() {
@@ -654,7 +711,7 @@ class TrackerActivity : Activity() {
             TAB_CALENDAR -> calendarRows(rows)
             TAB_SEARCH -> searchRows(rows)
         }
-        rows += SpaceRow("footer", insetBottom + ui.dp(14 + 66 + 24))
+        rows += SpaceRow("footer", NavBar.room(ui, insetBottom))
         adapter.submit(rows)
         list.post { placeChrome() }
     }
@@ -690,17 +747,17 @@ class TrackerActivity : Activity() {
                 if (s.upNext.isEmpty() && s.stale.isEmpty()) rows += EmptyRow(getString(R.string.tracker_empty_watching))
                 if (s.upNext.isNotEmpty()) {
                     rows += SectionRow(getString(R.string.tracker_recently_watched), s.upNext.size.toString())
-                    s.upNext.forEach { rows += ShowCardRow(it, false) }
+                    s.upNext.forEach { rows += TileRow(it, false) }
                 }
                 if (week.isNotEmpty()) {
                     rows += SectionRow(getString(R.string.tracker_this_week), null, getString(R.string.tracker_see_all)) {
                         ((sticky.getChildAt(0) as? ViewGroup)?.getChildAt(0) as? Segments)?.select(1, true)
                     }
-                    week.take(cardCols * 2).forEach { rows += airingRow(it) }
+                    week.take(airCols * 2).forEach { rows += airingRow(it) }
                 }
                 if (s.stale.isNotEmpty()) {
                     rows += SectionRow(getString(R.string.tracker_not_in_a_while), s.stale.size.toString())
-                    s.stale.forEach { rows += ShowCardRow(it, true) }
+                    s.stale.forEach { rows += TileRow(it, true) }
                 }
             }
             1 -> {
@@ -778,58 +835,79 @@ class TrackerActivity : Activity() {
         }
     }
 
+    /**
+     * The month at the top, then what's on: today and what's still to come before what's been, or the one day
+     * tapped.
+     */
     private fun calendarRows(rows: MutableList<Row>) {
         val data = calendar
         if (data == null) {
             rows += LoadingRow()
             return
         }
-        val byDay = HashMap<Int, MutableList<Row>>()
-        val counts = HashMap<Int, IntArray>()
+        class On(val day: Int, val title: Title, val movie: Boolean, val row: Row)
+
+        val all = ArrayList<On>()
         for (a in data.airing) {
             val day = Dates.parse(a.episode.airDate)?.get(Calendar.DAY_OF_MONTH) ?: continue
-            byDay.getOrPut(day) { ArrayList() } += AiringRow("cal:${a.title.id}:${a.episode.season}:${a.episode.number}", a.title,
-                episodeLine(a.episode), null, null, false, a.watched, true)
-            counts.getOrPut(day) { IntArray(2) }[0]++
+            all += On(day, a.title, false, AiringRow("cal:${a.title.id}:${a.episode.season}:${a.episode.number}", a.title, episodeLine(a.episode),
+                Dates.day(a.episode.airDate), Dates.relative(this, a.episode.airDate), Dates.daysFromToday(a.episode.airDate) == 0, a.watched))
         }
         for (m in data.movies) {
             val day = Dates.parse(m.releaseDate)?.get(Calendar.DAY_OF_MONTH) ?: continue
-            byDay.getOrPut(day) { ArrayList() } += AiringRow("cal:${m.id}", m, getString(R.string.tracker_movie_release), null, null, true, null, true)
-            counts.getOrPut(day) { IntArray(2) }[1]++
+            all += On(day, m, true, AiringRow("cal:${m.id}", m, getString(R.string.tracker_movie_release), Dates.day(m.releaseDate),
+                Dates.relative(this, m.releaseDate), Dates.daysFromToday(m.releaseDate) == 0, null))
         }
-        rows += MonthRow(month.clone() as Calendar, counts, selectedDay)
-        if (byDay.isEmpty()) {
+        all.sortBy { it.day }
+        rows += MonthRow(month.clone() as Calendar, all.groupBy({ it.day }, { MonthView.Mark(it.title, it.movie) }), selectedDay)
+        if (selectedDay > 0) {
+            val date = (month.clone() as Calendar).apply { set(Calendar.DAY_OF_MONTH, selectedDay) }
+            val on = all.filter { it.day == selectedDay }
+            rows += SectionRow(Dates.day(Dates.iso(date)), if (on.isEmpty()) null else on.size.toString(), getString(R.string.tracker_whole_month)) {
+                selectedDay = 0
+                rebuild()
+            }
+            if (on.isEmpty()) rows += EmptyRow(getString(R.string.tracker_empty_day)) else on.forEach { rows += it.row }
+            return
+        }
+        if (all.isEmpty()) {
             rows += EmptyRow(getString(R.string.tracker_empty_month))
             return
         }
-        for (day in byDay.keys.sorted()) {
-            val date = (month.clone() as Calendar).apply { set(Calendar.DAY_OF_MONTH, day) }
-            val iso = Dates.iso(date)
-            val relative = Dates.daysFromToday(iso)
-            rows += DayRow(day, Dates.day(iso), if (relative != null && relative in -1..1) Dates.relative(this, iso) else null, relative == 0)
-            rows += byDay[day]!!
+        fun section(title: String, on: List<On>) {
+            if (on.isEmpty()) return
+            rows += SectionRow(title, on.size.toString())
+            on.forEach { rows += it.row }
         }
-    }
 
-    private fun scrollToToday() {
         val now = Calendar.getInstance()
-        if (now.get(Calendar.YEAR) != month.get(Calendar.YEAR) || now.get(Calendar.MONTH) != month.get(Calendar.MONTH)) return
-        scrollToDay(now.get(Calendar.DAY_OF_MONTH), false)
-    }
-
-    private fun scrollToDay(day: Int, exact: Boolean) {
-        val index = adapter.rows.indexOfFirst { it is DayRow && (if (exact) it.day == day else it.day >= day) }
-        if (index < 0) return
-        list.post { grid.scrollToPositionWithOffset(index, insetTop + ui.dp(56) + stickyHeight + ui.dp(4) - list.paddingTop) }
+        if (now.get(Calendar.YEAR) == month.get(Calendar.YEAR) && now.get(Calendar.MONTH) == month.get(Calendar.MONTH)) {
+            val today = now.get(Calendar.DAY_OF_MONTH)
+            section(getString(R.string.tracker_today), all.filter { it.day == today })
+            section(getString(R.string.tracker_later_month), all.filter { it.day > today })
+            section(getString(R.string.tracker_earlier_month), all.filter { it.day < today }.sortedByDescending { it.day })
+        } else {
+            section(Dates.month(month), all)
+        }
     }
 
     private fun searchRows(rows: MutableList<Row>) {
-        if (TrackerOnline.tmdbKey(this).isEmpty()) {
-            rows += NoteRow(getString(R.string.tracker_tmdb_note), getString(R.string.tracker_add_key)) { openKeys() }
+        val asked = wish
+        if (asked != null) {
+            rows += SectionRow(getString(R.string.tracker_ai_for, asked), null, getString(R.string.tracker_ai_search_instead)) {
+                wish = null
+                toTop()
+            }
+            pickRows(rows, wished, "wish", { askAi(asked) })
+            return
         }
+        if (query.isEmpty()) {
+            suggestionRows(rows)
+            return
+        }
+        if (AiPicks.key(this).isNotEmpty() && snapshot != null) rows += AskRow(query)
         val found = results
         when {
-            query.isEmpty() -> rows += EmptyRow(getString(R.string.tracker_search_empty))
             searching && found == null -> rows += LoadingRow()
             found.isNullOrEmpty() -> rows += EmptyRow(getString(R.string.tracker_no_results, query))
             else -> found.forEachIndexed { index, f ->
@@ -840,6 +918,78 @@ class TrackerActivity : Activity() {
                     f.libraryId, if (f.libraryId == null) t else null, "search:$index:${t.id}")
             }
         }
+    }
+
+    /** With nothing typed: what to watch next. */
+    private fun suggestionRows(rows: MutableList<Row>) {
+        val s = snapshot
+        if (s == null) {
+            rows += LoadingRow()
+            return
+        }
+        val hasTmdb = TrackerOnline.tmdbKey(this).isNotEmpty()
+        val hasAi = AiPicks.key(this).isNotEmpty()
+        if (!hasTmdb) rows += NoteRow("tmdb", getString(R.string.tracker_tmdb_note), getString(R.string.tracker_add_key)) { openKeys("tmdbKey") }
+        if (s.shows.isEmpty() && s.movies.isEmpty()) {
+            rows += EmptyRow(getString(R.string.tracker_search_empty))
+            return
+        }
+        if (hasAi) {
+            rows += SectionRow(getString(R.string.tracker_ai_picks), null, if (ai.loading) null else getString(R.string.tracker_new_picks), R.drawable.tracker_sparkle) { newAiPicks() }
+            pickRows(rows, ai, "ai", { newAiPicks() })
+        } else {
+            rows += NoteRow("ai", getString(R.string.tracker_ai_note), getString(R.string.tracker_ai_add), R.drawable.tracker_sparkle) { openKeys(AiPicks.KEY) }
+        }
+        if (!hasTmdb) return
+        val picks = wanted(forYou.picks.orEmpty())
+        rows += SectionRow(getString(R.string.tracker_for_you), null, if (forYou.loading) null else getString(R.string.tracker_refresh_short)) { loadSuggestions(true) }
+        when {
+            picks.isNotEmpty() -> picks.take(posterCols * 8).forEachIndexed { i, p ->
+                rows += PosterRow(p.title, because(p), if (p.title.anime) getString(R.string.tracker_anime) else null, null, p.title, "you:$i:${p.title.id}", true)
+            }
+            forYou.loading -> rows += LoadingRow()
+            forYou.error != null -> rows += NoteRow("failed", forYou.error!!, getString(R.string.tracker_try_again)) { loadSuggestions(true) }
+            else -> rows += EmptyRow(getString(R.string.tracker_empty_for_you))
+        }
+    }
+
+    private fun newAiPicks() {
+        val s = snapshot ?: return
+        suggest(ai, "ai", 0, true) { AiPicks.ask(it, s, null) }
+    }
+
+    private fun pickRows(rows: MutableList<Row>, from: Suggestions, key: String, again: () -> Unit) {
+        val picks = wanted(from.picks.orEmpty())
+        picks.forEachIndexed { i, p -> rows += PickRow("$key:$i:${p.title.id}", p) }
+        if (from.loading) {
+            rows += LoadingRow(getString(if (picks.isEmpty()) R.string.tracker_ai_thinking else R.string.tracker_ai_thinking_more))
+        } else if (from.error != null) {
+            rows += NoteRow("$key:failed", from.error!!, getString(R.string.tracker_try_again), 0, again)
+        } else if (picks.isEmpty()) {
+            rows += EmptyRow(getString(R.string.tracker_empty_kind))
+        }
+    }
+
+    /** Less what's been added (or said no to) since, and of the kind chosen at the top. */
+    private fun wanted(picks: List<Recommender.Pick>): List<Recommender.Pick> {
+        val s = snapshot ?: return picks
+        val mine = HashSet<String>()
+        for (t in s.shows.map { it.entry.title } + s.movies.map { it.entry.title }) {
+            t.tmdb?.let { mine += "${t.type}:$it" }
+            t.imdb?.let { mine += "${t.type}:$it" }
+        }
+        val hidden = Recommender.hidden(this)
+        val kind = TrackerOnline.Kind.values()[searchKind]
+        return picks.filter { p ->
+            val t = p.title
+            "${t.type}:${t.tmdb}" !in mine && "${t.type}:${t.imdb}" !in mine && !Recommender.isHidden(hidden, t) && ofKind(t, kind)
+        }
+    }
+
+    private fun because(p: Recommender.Pick): String = when (p.because.size) {
+        0 -> p.title.year ?: ""
+        1 -> getString(R.string.tracker_because, p.because[0])
+        else -> getString(R.string.tracker_because_two, p.because[0], p.because[1])
     }
 
     // ---- Actions
@@ -859,39 +1009,33 @@ class TrackerActivity : Activity() {
         snack(getString(R.string.tracker_marked, show.entry.title.title, next.label)) { Library.watched(id, episode, false) }
     }
 
-    /** A long press on a poster: what can be done with it, without opening it. */
-    private fun quickMenu(anchor: View, row: PosterRow) {
-        val id = row.libraryId
-        val title = row.title
-        val popup = PopupMenu(this, anchor)
-        val m = popup.menu
+    private fun glassMenu() = GlassMenu(ui, root, list, backs)
+
+    /** A long press on a title: what can be done with it, without opening it. */
+    private fun quickMenu(anchor: View, title: Title, id: String?, suggested: Boolean) {
+        val menu = glassMenu()
+        val now = System.currentTimeMillis()
+        // (in the search, its "In library" shows once it's in)
+        val added: (String) -> Unit = { if (tab == TAB_SEARCH && query.isNotEmpty() && wish == null) search() }
         if (id == null) {
-            m.add(0, 1, 0, R.string.tracker_add_watchlist)
-            if (!title.isShow) m.add(0, 2, 0, R.string.tracker_mark_watched)
-        } else if (title.isShow) {
-            m.add(0, 3, 0, R.string.tracker_move_watchlist)
-            m.add(0, 4, 0, R.string.tracker_stop_watching)
-            m.add(0, 5, 0, R.string.tracker_put_on_hold)
-            m.add(0, 9, 0, R.string.tracker_remove)
-        } else {
-            m.add(0, 2, 0, R.string.tracker_mark_watched)
-            m.add(0, 3, 0, R.string.tracker_move_watchlist)
-            m.add(0, 9, 0, R.string.tracker_remove)
-        }
-        val added: (String) -> Unit = { if (tab == TAB_SEARCH) search() }
-        popup.setOnMenuItemClickListener { item ->
-            when (item.itemId) {
-                1 -> Library.add(this, title, TrackerStore.WATCHLIST, 0L, added)
-                2 -> if (id == null) Library.add(this, title, TrackerStore.WATCHED, System.currentTimeMillis(), added)
-                    else Library.setList(id, TrackerStore.WATCHED, System.currentTimeMillis())
-                3 -> Library.setList(id!!, if (title.isShow) TrackerStore.TRACKING else TrackerStore.WATCHLIST)
-                4 -> Library.setList(id!!, TrackerStore.DROPPED)
-                5 -> Library.setList(id!!, TrackerStore.HOLD)
-                9 -> confirmRemove(title.title) { Library.remove(id!!) }
+            menu.add(getString(R.string.tracker_add_watchlist), R.drawable.tracker_list_add) { Library.add(this, title, TrackerStore.WATCHLIST, 0L, added) }
+            if (!title.isShow) menu.add(getString(R.string.tracker_mark_watched), R.drawable.tracker_check) { Library.add(this, title, TrackerStore.WATCHED, now, added) }
+            if (suggested) menu.add(getString(R.string.tracker_not_interested), R.drawable.tracker_no) {
+                Recommender.hide(this, title)
+                rebuild()
             }
-            true
+        } else {
+            if (title.isShow) {
+                menu.add(getString(R.string.tracker_put_on_hold), R.drawable.tracker_hold) { Library.setList(id, TrackerStore.HOLD) }
+                menu.add(getString(R.string.tracker_stop_watching), R.drawable.tracker_stop) { Library.setList(id, TrackerStore.DROPPED) }
+                menu.add(getString(R.string.tracker_move_watchlist), R.drawable.tracker_list_add) { Library.setList(id, TrackerStore.TRACKING) }
+            } else {
+                menu.add(getString(R.string.tracker_mark_watched), R.drawable.tracker_check) { Library.setList(id, TrackerStore.WATCHED, now) }
+                menu.add(getString(R.string.tracker_move_watchlist), R.drawable.tracker_list_add) { Library.setList(id, TrackerStore.WATCHLIST) }
+            }
+            menu.add(getString(R.string.tracker_remove), R.drawable.tracker_delete) { confirmRemove(title.title) { Library.remove(id) } }
         }
-        popup.show()
+        menu.show(anchor)
     }
 
     private fun confirmRemove(name: String, remove: () -> Unit) {
@@ -904,36 +1048,45 @@ class TrackerActivity : Activity() {
     }
 
     private fun menu(anchor: View) {
-        val popup = PopupMenu(this, anchor)
-        popup.menu.add(0, 1, 0, R.string.tracker_import)
-        popup.menu.add(0, 2, 0, R.string.tracker_export)
-        popup.menu.add(0, 3, 0, R.string.tracker_refresh)
-        popup.menu.add(0, 4, 0, R.string.tracker_keys)
-        popup.menu.add(0, 5, 0, R.string.tracker_player_settings)
-        popup.setOnMenuItemClickListener {
-            when (it.itemId) {
-                1 -> pickImport()
-                2 -> pickExport()
-                3 -> if (TrackerOnline.tmdbKey(this).isEmpty()) askForKey() else refreshFromDatabases(true)
-                4 -> openKeys()
-                5 -> startActivity(Intent(this, SettingsActivity::class.java))
-            }
-            true
+        val menu = glassMenu()
+        menu.add(getString(R.string.tracker_colors), R.drawable.tracker_palette) { colors() }
+        menu.add(getString(R.string.tracker_import), R.drawable.tracker_download) { pickImport() }
+        menu.add(getString(R.string.tracker_export), R.drawable.tracker_upload) { pickExport() }
+        menu.add(getString(R.string.tracker_refresh), R.drawable.tracker_refresh) {
+            if (TrackerOnline.tmdbKey(this).isEmpty()) askForKey() else refreshFromDatabases(true)
         }
-        popup.show()
+        menu.add(getString(R.string.tracker_keys), R.drawable.tracker_key) { openKeys("tmdbKey") }
+        menu.add(getString(R.string.tracker_player_settings), R.drawable.tracker_settings) { startActivity(Intent(this, SettingsActivity::class.java)) }
+        menu.show(anchor)
+    }
+
+    private fun colors() {
+        val menu = glassMenu()
+        fun choice(label: Int, look: String, swatch: Long) = menu.add(getString(label), 0, swatch.toInt(), ui.look == look) {
+            if (ui.look != look) {
+                Look.set(this, look)
+                recreate()
+            }
+        }
+        choice(R.string.tracker_colors_default, Look.DEFAULT, 0xFF5A9CFF)
+        choice(R.string.tracker_colors_sand, Look.SAND, 0xFFCDA476)
+        menu.show(more)
     }
 
     private fun askForKey() {
         AlertDialog.Builder(this)
             .setTitle(R.string.tracker_key_needed)
             .setMessage(R.string.tracker_tmdb_note)
-            .setPositiveButton(R.string.tracker_add_key) { _, _ -> openKeys() }
+            .setPositiveButton(R.string.tracker_add_key) { _, _ -> openKeys("tmdbKey") }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
     }
 
-    private fun openKeys() {
-        startActivity(Intent(this, SettingsActivity::class.java).putExtra("scrollTo", "tmdbKey"))
+    private fun openKeys(key: String) {
+        // (whatever is added there is used as soon as it's back)
+        forYou.asked = false
+        ai.asked = false
+        startActivity(Intent(this, SettingsActivity::class.java).putExtra("scrollTo", key))
     }
 
     private fun pickImport() {
@@ -983,7 +1136,8 @@ class TrackerActivity : Activity() {
         val app = applicationContext
         val progress = AlertDialog.Builder(this).setMessage(R.string.tracker_importing).setCancelable(false).show()
         TrackerStore.run({ runCatching { TrackerBackup.import(app, uri) } }) { result ->
-            if (!isDestroyed) progress.dismiss()
+            if (isDestroyed) return@run
+            progress.dismiss()
             result.onSuccess { r ->
                 val message = StringBuilder(getString(R.string.tracker_imported, r.movies, r.shows, r.episodes))
                 if (r.fixed > 0) message.append("\n\n").append(resources.getQuantityString(R.plurals.tracker_import_fixed, r.fixed, r.fixed))
@@ -1007,7 +1161,7 @@ class TrackerActivity : Activity() {
 
     private fun snack(message: String, undo: (() -> Unit)?) {
         snack?.let { root.removeView(it) }
-        val panel = GlassPanel(ui, list, 24f, true)
+        val panel = GlassPanel(ui, list, 26f, Glass.MENU)
         val row = LinearLayout(this)
         row.orientation = LinearLayout.HORIZONTAL
         row.gravity = Gravity.CENTER_VERTICAL
@@ -1023,9 +1177,7 @@ class TrackerActivity : Activity() {
         }
         panel.addView(row, FrameLayout.LayoutParams(-1, -1))
         val width = minOf(root.width - ui.dp(32), ui.dp(520))
-        root.addView(panel, FrameLayout.LayoutParams(width, ui.dp(52), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
-            bottomMargin = insetBottom + ui.dp(14 + 66 + 12)
-        })
+        root.addView(panel, FrameLayout.LayoutParams(width, ui.dp(52), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = snackBottom() })
         snack = panel
         panel.alpha = 0f
         panel.translationY = ui.dp(12).toFloat()
@@ -1041,7 +1193,7 @@ class TrackerActivity : Activity() {
 
     // ---- The rows
 
-    private enum class Span { FULL, CARD, POSTER }
+    private enum class Span { FULL, TILE, POSTER, WIDE }
 
     private abstract class Row(val key: String, val type: Int, val span: Span = Span.FULL) {
         open fun same(other: Row): Boolean = false
@@ -1059,23 +1211,23 @@ class TrackerActivity : Activity() {
         override fun same(other: Row) = other is SpaceRow && other.height == height
     }
 
-    private class SectionRow(val title: String, val count: String?, val action: String? = null, val onAction: (() -> Unit)? = null) :
+    private class SectionRow(val title: String, val count: String?, val action: String? = null, val icon: Int = 0, val onAction: (() -> Unit)? = null) :
         Row("section:$title", 2) {
-        override fun same(other: Row) = other is SectionRow && other.title == title && other.count == count
+        override fun same(other: Row) = other is SectionRow && other.title == title && other.count == count && other.action == action
     }
 
-    private class ShowCardRow(val show: ShowSummary, val faded: Boolean) : Row("show:${show.entry.title.id}", 3, Span.CARD) {
-        override fun same(other: Row) = other is ShowCardRow && other.show == show && other.faded == faded
+    private class TileRow(val show: ShowSummary, val stale: Boolean) : Row("show:${show.entry.title.id}", 3, Span.TILE) {
+        override fun same(other: Row) = other is TileRow && other.show == show && other.stale == stale
     }
 
     private class AiringRow(key: String, val title: Title, val line: String, val date: String?, val relative: String?,
-                            val highlight: Boolean, val watched: Boolean?, val compact: Boolean = false) : Row(key, 4, Span.CARD) {
+                            val highlight: Boolean, val watched: Boolean?) : Row(key, 4, Span.WIDE) {
         override fun same(other: Row) = other is AiringRow && other.title == title && other.line == line && other.date == date &&
-            other.relative == relative && other.watched == watched && other.compact == compact
+            other.relative == relative && other.watched == watched
     }
 
     private class PosterRow(val title: Title, val line: String?, val badge: String?, val libraryId: String?, val found: Title? = null,
-                            key: String = "poster:${libraryId ?: title.id}") : Row(key, 5, Span.POSTER) {
+                            key: String = "poster:${libraryId ?: title.id}", val suggested: Boolean = false) : Row(key, 5, Span.POSTER) {
         override fun same(other: Row) = other is PosterRow && other.title == title && other.line == line && other.badge == badge &&
             other.libraryId == libraryId
     }
@@ -1084,18 +1236,22 @@ class TrackerActivity : Activity() {
         override fun same(other: Row) = other is EmptyRow && other.message == message && other.button == button
     }
 
-    private class MonthRow(val month: Calendar, val counts: Map<Int, IntArray>, val selected: Int) : Row("month", 7)
+    private class MonthRow(val month: Calendar, val marks: Map<Int, List<MonthView.Mark>>, val selected: Int) : Row("month", 7)
 
-    private class DayRow(val day: Int, val label: String, val relative: String?, val today: Boolean) : Row("day:$day", 8) {
-        override fun same(other: Row) = other is DayRow && other.day == day && other.label == label && other.relative == relative
-    }
-
-    private class NoteRow(val text: String, val button: String?, val action: (() -> Unit)?) : Row("note", 9) {
+    private class NoteRow(key: String, val text: String, val button: String?, val icon: Int = 0, val action: (() -> Unit)?) : Row("note:$key", 8) {
         override fun same(other: Row) = other is NoteRow && other.text == text
     }
 
-    private class LoadingRow : Row("loading", 10) {
-        override fun same(other: Row) = other is LoadingRow
+    private class LoadingRow(val text: String? = null) : Row("loading", 9) {
+        override fun same(other: Row) = other is LoadingRow && other.text == text
+    }
+
+    private class PickRow(key: String, val pick: Recommender.Pick) : Row(key, 10, Span.WIDE) {
+        override fun same(other: Row) = other is PickRow && other.pick.title == pick.title && other.pick.reason == pick.reason
+    }
+
+    private class AskRow(val text: String) : Row("ask", 11) {
+        override fun same(other: Row) = other is AskRow && other.text == text
     }
 
     private class Holder(view: View, val bind: (Row) -> Unit) : RecyclerView.ViewHolder(view)
@@ -1134,14 +1290,15 @@ class TrackerActivity : Activity() {
             0 -> header()
             1 -> space()
             2 -> section()
-            3 -> showCard()
+            3 -> tile()
             4 -> airing()
             5 -> poster()
             6 -> empty()
             7 -> month()
-            8 -> day()
-            9 -> note()
-            else -> loading()
+            8 -> note()
+            9 -> loading()
+            10 -> pick()
+            else -> ask()
         }
 
         override fun onBindViewHolder(holder: Holder, position: Int) = holder.bind(rows[position])
@@ -1153,18 +1310,17 @@ class TrackerActivity : Activity() {
         val box = LinearLayout(this)
         box.orientation = LinearLayout.VERTICAL
         box.gravity = Gravity.BOTTOM
-        box.setPadding(ui.dp(4), 0, ui.dp(4), ui.dp(18))
-        val title = ui.text(34f, ui.text, ui.bold)
-        val sub = ui.text(14.5f, ui.secondary, ui.regular, 2)
+        // (the menu is at the right)
+        box.setPadding(ui.dp(4), 0, ui.dp(56), ui.dp(8))
+        val title = ui.text(30f, ui.text, ui.bold)
+        val sub = ui.text(14f, ui.secondary, ui.regular)
         box.addView(title)
-        box.addView(sub, LinearLayout.LayoutParams(-2, -2).apply { topMargin = ui.dp(8) })
-        box.layoutParams = lp(headerHeight)
+        box.addView(sub, LinearLayout.LayoutParams(-2, -2).apply { topMargin = ui.dp(5) })
+        box.layoutParams = lp(ui.dp(HEADER))
         return Holder(box) { row ->
             row as HeaderRow
-            box.layoutParams = box.layoutParams.apply { height = headerHeight }
             title.text = row.title
             sub.text = row.subtitle
-            sub.visibility = if (row.subtitle.isEmpty()) View.GONE else View.VISIBLE
         }
     }
 
@@ -1185,80 +1341,90 @@ class TrackerActivity : Activity() {
         val box = LinearLayout(this)
         box.orientation = LinearLayout.HORIZONTAL
         box.gravity = Gravity.CENTER_VERTICAL
-        box.setPadding(ui.dp(6), ui.dp(18), 0, ui.dp(8))
+        box.minimumHeight = ui.dp(46)
+        box.setPadding(ui.dp(4), ui.dp(8), 0, ui.dp(8))
+        val icon = ui.icon(R.drawable.tracker_sparkle, ui.accent, 20)
         val title = ui.text(17f, ui.text, ui.bold)
         val count = ui.text(15f, ui.secondary, ui.medium)
-        box.addView(title)
-        box.addView(count, LinearLayout.LayoutParams(-2, -2).apply { marginStart = ui.dp(8) })
-        box.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        box.addView(icon, LinearLayout.LayoutParams(ui.dp(20), ui.dp(20)).apply { marginEnd = ui.dp(8) })
+        box.addView(title, LinearLayout.LayoutParams(0, -2, 1f))
         val action = ui.link("") {}
         box.addView(action)
         box.layoutParams = lp()
         return Holder(box) { row ->
             row as SectionRow
-            title.text = row.title
-            count.text = row.count ?: ""
+            icon.visibility = if (row.icon != 0) View.VISIBLE else View.GONE
+            if (row.icon != 0) icon.setImageResource(row.icon)
+            title.text = if (row.count == null) row.title else android.text.SpannableStringBuilder(row.title).append("  ")
+                .append(row.count, android.text.style.ForegroundColorSpan(ui.secondary), 0)
+            count.visibility = View.GONE
             action.visibility = if (row.action != null) View.VISIBLE else View.GONE
             action.text = row.action
             action.setOnClickListener { row.onAction?.invoke() }
         }
     }
 
-    private fun showCard(): Holder {
-        val card = LinearLayout(this)
-        card.orientation = LinearLayout.VERTICAL
-        ui.pressable(card, ui.rounded(ui.card, 22f))
-        ui.clip(card, 22f)
-        val frame = AspectFrame(this, 16f / 9f)
-        frame.setBackgroundColor(ui.raised)
+    /** A show being watched: a picture of its next episode, and on frosted glass over it which one, and its tick. */
+    private fun tile(): Holder {
+        val frame = AspectFrame(this, 4f / 3f)
+        ui.pressable(frame, ui.surface(20f), 20f)
+        GlassDrawable.makePressable(frame)
+        ui.clip(frame, 20f)
         val image = ImageView(this)
         image.scaleType = ImageView.ScaleType.CENTER_CROP
         frame.addView(image, FrameLayout.LayoutParams(-1, -1))
-        val badge = ui.badge("", ui.onAccent, ui.accent)
-        frame.addView(badge, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply {
-            setMargins(ui.dp(12), ui.dp(12), 0, 0)
-        })
-        card.addView(frame, LinearLayout.LayoutParams(-1, -2))
-        val body = LinearLayout(this)
-        body.orientation = LinearLayout.HORIZONTAL
-        body.gravity = Gravity.CENTER_VERTICAL
-        body.setPadding(ui.dp(16), ui.dp(12), ui.dp(10), ui.dp(4))
+        val badge = ui.badge("", 0xFFF4F4F4.toInt(), 0x99101012.toInt())
+        frame.addView(badge, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply { setMargins(ui.dp(8), ui.dp(8), ui.dp(8), 0) })
+        val fresh = ui.badge(getString(R.string.tracker_new), ui.onAccent, ui.accent)
+        frame.addView(fresh, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply { setMargins(ui.dp(8), ui.dp(8), 0, 0) })
+        val caption = LinearLayout(this)
+        caption.orientation = LinearLayout.VERTICAL
+        val frost = Frost(ui, 15f)
+        caption.background = frost
+        val line = LinearLayout(this)
+        line.orientation = LinearLayout.HORIZONTAL
+        line.gravity = Gravity.CENTER_VERTICAL
+        line.setPadding(ui.dp(11), ui.dp(6), ui.dp(5), ui.dp(4))
         val texts = LinearLayout(this)
         texts.orientation = LinearLayout.VERTICAL
-        val name = ui.text(16f, ui.text, ui.semibold)
-        val episode = ui.text(14f, ui.secondary, ui.regular)
-        val left = ui.text(12.5f, ui.tertiary, ui.regular)
+        val name = ui.text(14f, Color.WHITE, ui.semibold)
+        val episode = ui.text(12f, 0xD9FFFFFF.toInt(), ui.regular)
         texts.addView(name)
-        texts.addView(episode, LinearLayout.LayoutParams(-2, -2).apply { topMargin = ui.dp(4) })
-        texts.addView(left, LinearLayout.LayoutParams(-2, -2).apply { topMargin = ui.dp(4) })
-        body.addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
-        val check = ui.checkCircle(false, 44)
+        texts.addView(episode, LinearLayout.LayoutParams(-2, -2).apply { topMargin = ui.dp(3) })
+        line.addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
+        val check = ui.checkCircle(false, 36)
         check.contentDescription = getString(R.string.tracker_mark_watched)
-        body.addView(check)
-        card.addView(body, LinearLayout.LayoutParams(-1, -2))
+        check.imageTintList = ColorStateList.valueOf(Color.WHITE)
+        check.background = android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(0x4DFFFFFF), ui.surface(18f, 0x33FFFFFF), null)
+        line.addView(check, LinearLayout.LayoutParams(ui.dp(36), ui.dp(36)).apply { marginStart = ui.dp(6) })
+        caption.addView(line, LinearLayout.LayoutParams(-1, -2))
         val bar = ui.progress(0f)
-        card.addView(bar, LinearLayout.LayoutParams(-1, ui.dp(4)).apply { setMargins(ui.dp(16), ui.dp(8), ui.dp(16), ui.dp(16)) })
-        card.layoutParams = lp()
-        return Holder(card) { row ->
-            row as ShowCardRow
+        caption.addView(bar, LinearLayout.LayoutParams(-1, ui.dp(3)).apply { setMargins(ui.dp(11), ui.dp(1), ui.dp(11), ui.dp(8)) })
+        frame.addView(caption, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply { setMargins(ui.dp(6), 0, ui.dp(6), ui.dp(6)) })
+        caption.addOnLayoutChangeListener { v, l, t, _, _, _, _, _, _ -> frost.at(l, t); v.invalidate() }
+        frame.layoutParams = lp()
+        return Holder(frame) { row ->
+            row as TileRow
             val s = row.show
             val t = s.entry.title
             val next = s.next
-            Posters.load(image, next?.still ?: TrackerOnline.backdrop(t) ?: t.poster, "w780", ui.dp(360), Color.TRANSPARENT)
+            frame.fixedHeight = tileHeight
+            Posters.load(image, next?.still ?: TrackerOnline.backdrop(t) ?: t.poster, "w780", minOf(780, tileWidth), Color.TRANSPARENT) {
+                frost.picture(it, tileWidth, tileHeight)
+            }
             name.text = t.title
             episode.text = if (next != null) episodeLine(next) else ""
-            val parts = ArrayList<String>()
-            parts += resources.getQuantityString(R.plurals.tracker_left, s.left, s.left)
-            // (how long it takes, or how long it's been)
-            if (row.faded && s.lastWatchedAt > 0) parts += getString(R.string.tracker_last_watched, Dates.ago(this, s.lastWatchedAt))
-            else Dates.duration(this, s.minutesLeft).takeIf { it.isNotEmpty() }?.let { parts += it }
-            left.text = parts.joinToString(" · ")
-            val fresh = next?.airDate?.let { Dates.daysFromToday(it) }?.let { it in -7..0 } == true
-            badge.text = getString(R.string.tracker_new)
-            badge.visibility = if (fresh) View.VISIBLE else View.GONE
+            val left = getString(R.string.tracker_left_short, s.left)
+            badge.text = if (row.stale && s.lastWatchedAt > 0) "$left · ${Dates.ago(this, s.lastWatchedAt)}"
+            else listOf(left, Dates.duration(this, s.minutesLeft)).filter { it.isNotEmpty() }.joinToString(" · ")
+            fresh.visibility = if (next?.airDate?.let { Dates.daysFromToday(it) }?.let { it in -7..0 } == true) View.VISIBLE else View.GONE
             bar.value = if (s.aired > 0) s.watched / s.aired.toFloat() else 0f
             check.setOnClickListener { markNext(s) }
-            card.setOnClickListener { open(t.id, null) }
+            frame.setOnClickListener { open(t.id, null) }
+            frame.setOnLongClickListener {
+                quickMenu(it, t, t.id, false)
+                true
+            }
         }
     }
 
@@ -1266,12 +1432,11 @@ class TrackerActivity : Activity() {
         val row = LinearLayout(this)
         row.orientation = LinearLayout.HORIZONTAL
         row.gravity = Gravity.CENTER_VERTICAL
-        row.setPadding(ui.dp(12), ui.dp(12), ui.dp(16), ui.dp(12))
-        ui.pressable(row, ui.rounded(ui.card, 20f), 20f)
+        row.setPadding(ui.dp(10), ui.dp(10), ui.dp(16), ui.dp(10))
+        ui.pressable(row, ui.surface(20f), 20f)
         val poster = ImageView(this)
         poster.scaleType = ImageView.ScaleType.CENTER_CROP
-        poster.background = ui.rounded(ui.raised, 10f)
-        ui.clip(poster, 10f)
+        ui.clip(poster, 11f)
         row.addView(poster, LinearLayout.LayoutParams(ui.dp(46), ui.dp(69)))
         val texts = LinearLayout(this)
         texts.orientation = LinearLayout.VERTICAL
@@ -1284,22 +1449,20 @@ class TrackerActivity : Activity() {
         right.orientation = LinearLayout.VERTICAL
         right.gravity = Gravity.END
         val date = ui.text(14f, ui.text, ui.semibold)
-        date.gravity = Gravity.END
         val relative = ui.text(12.5f, ui.secondary, ui.regular)
-        relative.gravity = Gravity.END
         right.addView(date, LinearLayout.LayoutParams(-2, -2))
         right.addView(relative, LinearLayout.LayoutParams(-2, -2).apply { topMargin = ui.dp(4) })
         row.addView(right)
-        val check = ui.checkCircle(true, 30)
+        val check = ui.checkCircle(true, 28)
         check.isClickable = false
-        row.addView(check, LinearLayout.LayoutParams(ui.dp(30), ui.dp(30)).apply { marginStart = ui.dp(10) })
+        check.isFocusable = false
+        row.addView(check, LinearLayout.LayoutParams(ui.dp(28), ui.dp(28)).apply { marginStart = ui.dp(10) })
         row.layoutParams = lp()
         return Holder(row) { r ->
             r as AiringRow
             Posters.load(poster, TrackerOnline.poster(r.title), "w154", ui.dp(46), ui.raised)
             name.text = r.title.title
             line.text = r.line
-            right.visibility = if (r.compact) View.GONE else View.VISIBLE
             date.text = r.date
             date.setTextColor(if (r.highlight) ui.accent else ui.text)
             relative.text = r.relative
@@ -1312,8 +1475,9 @@ class TrackerActivity : Activity() {
         val cell = LinearLayout(this)
         cell.orientation = LinearLayout.VERTICAL
         val frame = AspectFrame(this, 2f / 3f)
-        frame.background = ui.rounded(ui.raised, 14f)
-        ui.clip(frame, 14f)
+        ui.pressable(frame, ui.surface(15f, ui.raised), 15f)
+        GlassDrawable.makePressable(frame)
+        ui.clip(frame, 15f)
         val fallback = ui.text(13f, ui.secondary, ui.medium, 4)
         fallback.gravity = Gravity.CENTER
         fallback.setPadding(ui.dp(10), 0, ui.dp(10), 0)
@@ -1321,31 +1485,91 @@ class TrackerActivity : Activity() {
         val image = ImageView(this)
         image.scaleType = ImageView.ScaleType.CENTER_CROP
         frame.addView(image, FrameLayout.LayoutParams(-1, -1))
-        val badge = ui.badge("", ui.onAccent, 0xCC000000.toInt())
-        frame.addView(badge, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START).apply {
-            setMargins(ui.dp(8), 0, 0, ui.dp(8))
-        })
+        // (the picture's edge catches the light as the cards do)
+        val rim = View(this)
+        rim.background = ui.surface(15f, Color.TRANSPARENT)
+        frame.addView(rim, FrameLayout.LayoutParams(-1, -1))
+        val badge = ui.badge("", 0xFFF4F4F4.toInt(), 0xB3101012.toInt())
+        frame.addView(badge, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START).apply { setMargins(ui.dp(8), 0, ui.dp(8), ui.dp(8)) })
         cell.addView(frame, LinearLayout.LayoutParams(-1, -2))
         val name = ui.text(13.5f, ui.text, ui.medium, 2)
         val line = ui.text(12f, ui.secondary, ui.regular)
         cell.addView(name, LinearLayout.LayoutParams(-1, -2).apply { setMargins(ui.dp(2), ui.dp(8), ui.dp(2), 0) })
         cell.addView(line, LinearLayout.LayoutParams(-1, -2).apply { setMargins(ui.dp(2), ui.dp(3), ui.dp(2), 0) })
-        ui.pressable(frame, ui.rounded(ui.raised, 14f), 14f)
         cell.layoutParams = lp()
         return Holder(cell) { r ->
             r as PosterRow
+            frame.fixedHeight = posterHeight
             fallback.text = r.title.title
             Posters.load(image, TrackerOnline.poster(r.title), "w342", ui.dp(160), Color.TRANSPARENT)
             name.text = r.title.title
+            line.maxLines = if (r.suggested) 2 else 1
             line.text = r.line ?: ""
             line.visibility = if (r.line.isNullOrEmpty()) View.GONE else View.VISIBLE
             badge.text = r.badge ?: ""
             badge.visibility = if (r.badge.isNullOrEmpty()) View.GONE else View.VISIBLE
             frame.setOnClickListener { open(r.libraryId, r.found ?: if (r.libraryId == null) r.title else null) }
             frame.setOnLongClickListener {
-                quickMenu(it, r)
+                quickMenu(it, r.title, r.libraryId, r.suggested)
                 true
             }
+        }
+    }
+
+    /** A pick of the AI's: the title, and why. */
+    private fun pick(): Holder {
+        val row = LinearLayout(this)
+        row.orientation = LinearLayout.HORIZONTAL
+        row.gravity = Gravity.CENTER_VERTICAL
+        row.setPadding(ui.dp(10), ui.dp(10), ui.dp(14), ui.dp(10))
+        ui.pressable(row, ui.surface(20f), 20f)
+        val poster = ImageView(this)
+        poster.scaleType = ImageView.ScaleType.CENTER_CROP
+        ui.clip(poster, 12f)
+        row.addView(poster, LinearLayout.LayoutParams(ui.dp(72), ui.dp(108)))
+        val texts = LinearLayout(this)
+        texts.orientation = LinearLayout.VERTICAL
+        val name = ui.text(15.5f, ui.text, ui.semibold, 2)
+        val meta = ui.text(12.5f, ui.secondary, ui.regular)
+        val reason = ui.text(13.5f, ui.onGlass, ui.regular, 4)
+        reason.setLineSpacing(ui.dp(1.5f).toFloat(), 1f)
+        texts.addView(name)
+        texts.addView(meta, LinearLayout.LayoutParams(-2, -2).apply { topMargin = ui.dp(3) })
+        texts.addView(reason, LinearLayout.LayoutParams(-2, -2).apply { topMargin = ui.dp(6) })
+        row.addView(texts, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = ui.dp(14) })
+        row.layoutParams = lp(ui.dp(128))
+        return Holder(row) { r ->
+            r as PickRow
+            val t = r.pick.title
+            Posters.load(poster, TrackerOnline.poster(t), "w185", ui.dp(72), ui.raised)
+            name.text = t.title
+            meta.text = listOfNotNull(t.year, getString(if (t.anime) R.string.tracker_anime else if (t.isShow) R.string.tracker_tv else R.string.tracker_movie),
+                t.genres.firstOrNull()).joinToString(" · ")
+            reason.text = r.pick.reason ?: ""
+            row.setOnClickListener { open(null, t) }
+            row.setOnLongClickListener {
+                quickMenu(it, t, null, true)
+                true
+            }
+        }
+    }
+
+    /** "Ask AI for ..." above what the search found. */
+    private fun ask(): Holder {
+        val row = LinearLayout(this)
+        row.orientation = LinearLayout.HORIZONTAL
+        row.gravity = Gravity.CENTER_VERTICAL
+        row.setPadding(ui.dp(16), 0, ui.dp(14), 0)
+        ui.pressable(row, ui.surface(24f, ui.accentSoft), 24f)
+        row.addView(ui.icon(R.drawable.tracker_sparkle, ui.accent, 20), LinearLayout.LayoutParams(ui.dp(20), ui.dp(20)))
+        val text = ui.text(14.5f, ui.accent, ui.semibold)
+        row.addView(text, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = ui.dp(10) })
+        row.addView(ui.icon(R.drawable.tracker_chevron_right, ui.accent, 20), LinearLayout.LayoutParams(ui.dp(20), ui.dp(20)))
+        row.layoutParams = lp(ui.dp(48))
+        return Holder(row) { r ->
+            r as AskRow
+            text.text = getString(R.string.tracker_ai_ask, r.text)
+            row.setOnClickListener { askAi(r.text) }
         }
     }
 
@@ -1357,30 +1581,35 @@ class TrackerActivity : Activity() {
         val text = ui.text(15f, ui.secondary, ui.regular, 0)
         text.gravity = Gravity.CENTER
         box.addView(text, LinearLayout.LayoutParams(-2, -2))
-        val button = ui.button("", true) {}
-        box.addView(button, LinearLayout.LayoutParams(-2, -2).apply { topMargin = ui.dp(20) })
+        val slot = FrameLayout(this)
+        box.addView(slot, LinearLayout.LayoutParams(-2, -2).apply { topMargin = ui.dp(20) })
         box.layoutParams = lp()
         return Holder(box) { r ->
             r as EmptyRow
             text.text = r.message
-            button.visibility = if (r.button != null) View.VISIBLE else View.GONE
-            button.text = r.button
-            button.setOnClickListener { r.action?.invoke() }
+            slot.removeAllViews()
+            if (r.button != null) slot.addView(ui.button(r.button, true) { r.action?.invoke() })
         }
     }
 
     private fun note(): Holder {
         val box = LinearLayout(this)
-        box.orientation = LinearLayout.VERTICAL
-        box.background = ui.rounded(ui.card, 22f)
-        box.setPadding(ui.dp(20), ui.dp(16), ui.dp(12), ui.dp(8))
+        box.orientation = LinearLayout.HORIZONTAL
+        box.gravity = Gravity.CENTER_VERTICAL
+        box.background = ui.surface(22f)
+        box.setPadding(ui.dp(18), ui.dp(12), ui.dp(8), ui.dp(12))
+        val icon = ui.icon(R.drawable.tracker_sparkle, ui.accent, 22)
+        box.addView(icon, LinearLayout.LayoutParams(ui.dp(22), ui.dp(22)).apply { marginEnd = ui.dp(14) })
         val text = ui.text(14f, ui.secondary, ui.regular, 0)
-        box.addView(text, LinearLayout.LayoutParams(-1, -2).apply { marginEnd = ui.dp(8) })
+        text.setLineSpacing(ui.dp(2).toFloat(), 1f)
+        box.addView(text, LinearLayout.LayoutParams(0, -2, 1f))
         val button = ui.link("") {}
-        box.addView(button, LinearLayout.LayoutParams(-2, -2, ).apply { gravity = Gravity.END; topMargin = ui.dp(4) })
+        box.addView(button, LinearLayout.LayoutParams(-2, -2).apply { marginStart = ui.dp(8) })
         box.layoutParams = lp()
         return Holder(box) { r ->
             r as NoteRow
+            icon.visibility = if (r.icon != 0) View.VISIBLE else View.GONE
+            if (r.icon != 0) icon.setImageResource(r.icon)
             text.text = r.text
             button.text = r.button
             button.visibility = if (r.button != null) View.VISIBLE else View.GONE
@@ -1389,48 +1618,36 @@ class TrackerActivity : Activity() {
     }
 
     private fun loading(): Holder {
-        val box = FrameLayout(this)
-        box.setPadding(0, ui.dp(48), 0, ui.dp(48))
-        val spinner = android.widget.ProgressBar(this)
-        spinner.indeterminateTintList = android.content.res.ColorStateList.valueOf(ui.accent)
-        box.addView(spinner, FrameLayout.LayoutParams(ui.dp(36), ui.dp(36), Gravity.CENTER))
-        box.layoutParams = lp()
-        return Holder(box) {}
-    }
-
-    private fun day(): Holder {
         val box = LinearLayout(this)
-        box.orientation = LinearLayout.HORIZONTAL
-        box.gravity = Gravity.CENTER_VERTICAL
-        box.setPadding(ui.dp(6), ui.dp(20), ui.dp(6), ui.dp(8))
-        val label = ui.text(16f, ui.text, ui.bold)
-        val relative = ui.badge("")
-        box.addView(label)
-        box.addView(relative, LinearLayout.LayoutParams(-2, -2).apply { marginStart = ui.dp(10) })
+        box.orientation = LinearLayout.VERTICAL
+        box.gravity = Gravity.CENTER_HORIZONTAL
+        box.setPadding(0, ui.dp(32), 0, ui.dp(32))
+        val spinner = android.widget.ProgressBar(this)
+        spinner.indeterminateTintList = ColorStateList.valueOf(ui.accent)
+        box.addView(spinner, LinearLayout.LayoutParams(ui.dp(36), ui.dp(36)))
+        val text = ui.text(14f, ui.secondary, ui.regular, 2)
+        text.gravity = Gravity.CENTER
+        box.addView(text, LinearLayout.LayoutParams(-2, -2).apply { topMargin = ui.dp(14) })
         box.layoutParams = lp()
         return Holder(box) { r ->
-            r as DayRow
-            label.text = r.label
-            label.setTextColor(if (r.today) ui.accent else ui.text)
-            relative.text = r.relative ?: ""
-            relative.visibility = if (r.relative != null) View.VISIBLE else View.GONE
+            r as LoadingRow
+            text.text = r.text
+            text.visibility = if (r.text == null) View.GONE else View.VISIBLE
         }
     }
 
     private fun month(): Holder {
         val view = MonthView(this, ui)
         val box = FrameLayout(this)
-        box.background = ui.rounded(ui.card, 24f)
-        box.setPadding(ui.dp(8), ui.dp(12), ui.dp(8), ui.dp(10))
+        box.background = ui.surface(24f)
+        box.setPadding(ui.dp(8), ui.dp(12), ui.dp(8), ui.dp(8))
         box.addView(view, FrameLayout.LayoutParams(-1, -2))
         box.layoutParams = lp()
         return Holder(box) { r ->
             r as MonthRow
-            view.set(r.month, r.counts, r.selected) { day ->
-                selectedDay = day
-                view.selected = day
-                view.invalidate()
-                scrollToDay(day, false)
+            view.set(r.month, r.marks, r.selected) { day ->
+                selectedDay = if (day == selectedDay) 0 else day
+                rebuild()
             }
         }
     }
@@ -1443,29 +1660,29 @@ class TrackerActivity : Activity() {
             val m = margin()
             val left = m + insetLeft
             val right = m + insetRight
-            when (row.span) {
-                Span.FULL -> {
-                    if (row is StickyRow || row is SpaceRow) return
-                    outRect.left = left
-                    outRect.right = right
-                }
-                else -> {
-                    val params = view.layoutParams as GridLayoutManager.LayoutParams
-                    val n = if (row.span == Span.CARD) cardCols else posterCols
-                    val gap = ui.dp(if (row.span == Span.CARD) 14 else 14)
-                    val column = if (params.spanSize > 0) params.spanIndex / params.spanSize else 0
-                    // (each column's share of the margins and gaps, so all are as wide)
-                    val share = (left + right + (n - 1) * gap) / n.toFloat()
-                    val l = left + column * (gap - share)
-                    outRect.left = l.toInt()
-                    outRect.right = (share - l).toInt()
-                    outRect.bottom = ui.dp(if (row.span == Span.CARD) 14 else 20)
-                }
+            if (row.span == Span.FULL) {
+                if (row is StickyRow || row is SpaceRow) return
+                outRect.left = left
+                outRect.right = right
+                if (row is NoteRow || row is AskRow || row is MonthRow) outRect.bottom = ui.dp(12)
+                return
             }
+            val params = view.layoutParams as GridLayoutManager.LayoutParams
+            val n = columns(row.span)
+            val gap = ui.dp(GAP)
+            val column = if (params.spanSize > 0) params.spanIndex / params.spanSize else 0
+            // (each column's share of the margins and gaps, so all are as wide)
+            val share = (left + right + (n - 1) * gap) / n.toFloat()
+            val l = left + column * (gap - share)
+            outRect.left = Math.round(l)
+            outRect.right = Math.round(share - l)
+            outRect.bottom = if (row.span == Span.POSTER) ui.dp(18) else gap
         }
     }
 
     companion object {
+        /** The tab to open on. */
+        const val EXTRA_TAB = "tab"
         const val TAB_SHOWS = 0
         const val TAB_MOVIES = 1
         const val TAB_CALENDAR = 2
@@ -1473,131 +1690,8 @@ class TrackerActivity : Activity() {
         const val TAB_FILES = 4
         private const val REQUEST_IMPORT = 1
         private const val REQUEST_EXPORT = 2
-    }
-}
-
-/** A frame as wide as it's given, and as tall as its [ratio] (width / height) makes it. */
-class AspectFrame(context: Context, private val ratio: Float) : FrameLayout(context) {
-    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val width = MeasureSpec.getSize(widthMeasureSpec)
-        val height = (width / ratio).toInt()
-        super.onMeasure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
-    }
-}
-
-/** A month: the days in a grid, today ringed, a dot for each day with something on (episodes blue, movies amber). */
-class MonthView(context: Context, private val ui: Ui) : View(context) {
-
-    private var month: Calendar = Calendar.getInstance()
-    private var counts: Map<Int, IntArray> = emptyMap()
-    var selected = 0
-    private var onPick: (Int) -> Unit = {}
-    private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
-    private val dot = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val ring = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val weekdays: List<String>
-    private val firstDay = Calendar.getInstance().firstDayOfWeek
-
-    init {
-        val symbols = java.text.DateFormatSymbols.getInstance()
-        val short = symbols.shortWeekdays
-        weekdays = (0 until 7).map { short[(firstDay - 1 + it) % 7 + 1].take(3) }
-    }
-
-    fun set(month: Calendar, counts: Map<Int, IntArray>, selected: Int, onPick: (Int) -> Unit) {
-        this.month = month
-        this.counts = counts
-        this.selected = selected
-        this.onPick = onPick
-        requestLayout()
-        invalidate()
-    }
-
-    private fun weeks(): Int {
-        val lead = lead()
-        val days = month.getActualMaximum(Calendar.DAY_OF_MONTH)
-        return (lead + days + 6) / 7
-    }
-
-    private fun lead() = (month.get(Calendar.DAY_OF_WEEK) - firstDay + 7) % 7
-
-    private fun cell(): Float = minOf(width / 7f * 0.82f, ui.dp(62).toFloat())
-
-    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val width = MeasureSpec.getSize(widthMeasureSpec)
-        val cell = minOf(width / 7f * 0.82f, ui.dp(62).toFloat())
-        setMeasuredDimension(width, (ui.dp(28) + cell * weeks()).toInt())
-    }
-
-    override fun onDraw(canvas: Canvas) {
-        val w = width / 7f
-        val cell = cell()
-        textPaint.textSize = ui.dp(12).toFloat()
-        textPaint.typeface = ui.medium
-        textPaint.color = ui.secondary
-        for (i in 0 until 7) canvas.drawText(weekdays[i], w * i + w / 2, ui.dp(16).toFloat(), textPaint)
-        val now = Calendar.getInstance()
-        val thisMonth = now.get(Calendar.YEAR) == month.get(Calendar.YEAR) && now.get(Calendar.MONTH) == month.get(Calendar.MONTH)
-        val today = if (thisMonth) now.get(Calendar.DAY_OF_MONTH) else -1
-        val lead = lead()
-        val days = month.getActualMaximum(Calendar.DAY_OF_MONTH)
-        textPaint.textSize = ui.dp(15).toFloat()
-        for (d in 1..days) {
-            val index = lead + d - 1
-            val cx = w * (index % 7) + w / 2
-            val top = ui.dp(28) + cell * (index / 7)
-            val cy = top + cell * 0.42f
-            val r = minOf(w, cell) * 0.34f
-            when {
-                d == today -> {
-                    ring.style = Paint.Style.FILL
-                    ring.color = ui.accent
-                    canvas.drawCircle(cx, cy, r, ring)
-                }
-                d == selected -> {
-                    ring.style = Paint.Style.STROKE
-                    ring.strokeWidth = ui.dp(1.5f).toFloat()
-                    ring.color = ui.accent
-                    canvas.drawCircle(cx, cy, r, ring)
-                }
-            }
-            val weekday = (firstDay - 1 + index % 7) % 7 + 1
-            textPaint.typeface = if (d == today) ui.bold else ui.regular
-            textPaint.color = when {
-                d == today -> ui.onAccent
-                weekday == Calendar.SUNDAY -> 0xFFE0533F.toInt()
-                else -> ui.text
-            }
-            canvas.drawText(d.toString(), cx, cy - (textPaint.ascent() + textPaint.descent()) / 2, textPaint)
-            val c = counts[d] ?: continue
-            val dots = ArrayList<Int>()
-            repeat(minOf(c[0], 3)) { dots += ui.accent }
-            repeat(minOf(c[1], 2)) { dots += ui.warn }
-            val shown = dots.take(4)
-            val spacing = ui.dp(7f).toFloat()
-            var x = cx - spacing * (shown.size - 1) / 2
-            val y = cy + r + ui.dp(6)
-            for (color in shown) {
-                dot.color = color
-                canvas.drawCircle(x, y, ui.dp(2.4f).toFloat(), dot)
-                x += spacing
-            }
-        }
-    }
-
-    override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (event.action == MotionEvent.ACTION_DOWN) return true
-        if (event.action == MotionEvent.ACTION_UP) {
-            val w = width / 7f
-            val row = ((event.y - ui.dp(28)) / cell()).toInt()
-            val column = (event.x / w).toInt().coerceIn(0, 6)
-            val day = row * 7 + column - lead() + 1
-            if (row >= 0 && day in 1..month.getActualMaximum(Calendar.DAY_OF_MONTH)) {
-                playSoundEffect(android.view.SoundEffectConstants.CLICK)
-                onPick(day)
-            }
-            return true
-        }
-        return super.onTouchEvent(event)
+        private const val HEADER = 78
+        private const val BAR = 64
+        private const val GAP = 12
     }
 }

@@ -10,6 +10,14 @@
             app:useSimpleSummaryProvider="true" />
 
         <ListPreference
+            app:key="appColors"
+            app:defaultValue="default"
+            app:entries="@array/app_colors_entries"
+            app:entryValues="@array/app_colors_values"
+            app:title="@string/pref_app_colors"
+            app:useSimpleSummaryProvider="true" />
+
+        <ListPreference
             app:defaultValue="auto"
             app:entries="@array/file_access_entries"
             app:entryValues="@array/file_access_values"
@@ -82,13 +90,15 @@
 
         <EditTextPreference
             app:key="mdblistKey"
-            app:dependency="pauseRatings"
             app:title="@string/pref_mdblist_key" />
 
         <EditTextPreference
             app:key="tmdbKey"
-            app:dependency="pauseRatings"
             app:title="@string/pref_tmdb_key" />
+
+        <EditTextPreference
+            app:key="geminiKey"
+            app:title="@string/pref_gemini_key" />
 
         <SwitchPreferenceCompat
             app:key="parentalGuide"

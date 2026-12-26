@@ -6,13 +6,13 @@ import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorFilter
 import android.graphics.LinearGradient
 import android.graphics.Outline
 import android.graphics.Paint
-import android.graphics.Path
+import android.graphics.PixelFormat
+import android.graphics.Rect
 import android.graphics.RectF
-import android.graphics.RenderEffect
-import android.graphics.RenderNode
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
@@ -25,37 +25,44 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
-import android.view.ViewTreeObserver
 import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.brouken.player.GlassDrawable
 import com.brouken.player.R
 
 /**
- * The tracker's look, after Samsung's One UI: a light grey page (black at night) with white (near-black)
- * rounded cards, large titles, Samsung's blue, the device's own font (One UI Sans on a Galaxy) — and, kept
- * from the player, glass where things float over the page (the bars).
+ * The app's look outside the player: Samsung's One UI (its page and card colors, large titles, rounded cards,
+ * the device's own font) in liquid glass: cards catch the light along their edge, and what floats over the
+ * page is glass that bends and blurs what's under it. In Samsung's blue, or in Sand (see [Look]).
  */
-class Ui(val context: Context) {
+class Ui @JvmOverloads constructor(val context: Context, forceNight: Boolean = false) {
 
-    val night = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+    val night = forceNight ||
+        (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+    val look = Look.current(context)
     val density = context.resources.displayMetrics.density
 
-    val page = if (night) 0xFF000000.toInt() else 0xFFF2F2F2.toInt()
-    val card = if (night) 0xFF171717.toInt() else 0xFFFCFCFC.toInt()
-    val raised = if (night) 0xFF242424.toInt() else 0xFFE9E9EB.toInt()
-    val text = if (night) 0xFFFAFAFA.toInt() else 0xFF000000.toInt()
-    val secondary = if (night) 0xFF9B9B9B.toInt() else 0xFF737373.toInt()
-    val tertiary = if (night) 0xFF616161.toInt() else 0xFFA8A8A8.toInt()
-    val divider = if (night) 0xFF2A2A2A.toInt() else 0xFFE3E3E3.toInt()
-    val accent = if (night) 0xFF5A9CFF.toInt() else 0xFF2F72F0.toInt()
-    val onAccent = 0xFFFFFFFF.toInt()
-    val accentSoft = if (night) 0xFF1B2B45.toInt() else 0xFFDCE8FD.toInt()
+    private fun pick(night: Long, day: Long, sandNight: Long, sandDay: Long): Int =
+        (if (look == Look.SAND) (if (this.night) sandNight else sandDay) else if (this.night) night else day).toInt()
+
+    // (Sand: the colors One UI's own screens have with that palette)
+    val page = pick(0xFF000000, 0xFFF2F2F2, 0xFF000000, 0xFFF6F1E9)
+    val card = pick(0xFF171717, 0xFFFCFCFC, 0xFF1F1C17, 0xFFFFFDF8)
+    val raised = pick(0xFF242424, 0xFFE9E9EB, 0xFF29241E, 0xFFEBE3D6)
+    val text = pick(0xFFFAFAFA, 0xFF000000, 0xFFEFE3CD, 0xFF1F1B14)
+    val secondary = pick(0xFF9B9B9B, 0xFF6B6B6B, 0xFFAB9F8B, 0xFF72695A)
+    val tertiary = pick(0xFF757575, 0xFF949494, 0xFF82786A, 0xFF978B79)
+    val divider = pick(0xFF2A2A2A, 0xFFE3E3E3, 0xFF322D25, 0xFFE8E0D2)
+    val accent = pick(0xFF5A9CFF, 0xFF2F72F0, 0xFFCDA476, 0xFF8A6536)
+    val onAccent = pick(0xFF04162F, 0xFFFFFFFF, 0xFF241706, 0xFFFFFFFF)
+    val accentSoft = pick(0xFF1B2B45, 0xFFDCE8FD, 0xFF3A2F20, 0xFFF4E3C8)
     val ripple = if (night) 0x33FFFFFF else 0x1F000000
-    val good = if (night) 0xFF4CC38A.toInt() else 0xFF1E9E5E.toInt()
-    val warn = if (night) 0xFFFFB74D.toInt() else 0xFFE08A00.toInt()
+    val warn = pick(0xFFFFB74D, 0xFFE08A00, 0xFF8FB3C9, 0xFF3E7390)
+    /** Labels on glass, whatever is under it: lighter (by day, darker) than [secondary]. */
+    val onGlass = pick(0xFFD0D0D2, 0xFF3C3C40, 0xFFDDD1BC, 0xFF453D30)
 
     val regular: Typeface = Typeface.DEFAULT
     val medium: Typeface = weight(500)
@@ -71,6 +78,7 @@ class Ui(val context: Context) {
 
     // ---- Text
 
+    @JvmOverloads
     fun text(size: Float, color: Int = text, face: Typeface = regular, lines: Int = 1): TextView = TextView(context).apply {
         setTextSize(TypedValue.COMPLEX_UNIT_SP, size)
         setTextColor(color)
@@ -89,18 +97,17 @@ class Ui(val context: Context) {
         cornerRadius = radiusDp * density
     }
 
-    /** A card's background as a row of a group: rounded at the top for the first, at the bottom for the last. */
-    fun groupRow(first: Boolean, last: Boolean, radiusDp: Float = 22f): GradientDrawable = GradientDrawable().apply {
-        setColor(card)
-        val r = radiusDp * density
-        val top = if (first) r else 0f
-        val bottom = if (last) r else 0f
-        cornerRadii = floatArrayOf(top, top, top, top, bottom, bottom, bottom, bottom)
-    }
+    /** A card: One UI's card color, its edge lit as glass is. */
+    @JvmOverloads
+    fun surface(radiusDp: Float = 22f, color: Int = card): Drawable = Surface(this, color, radiusDp * density)
 
+    /** The chosen one of several on glass (a tab): a lighter drop of it. */
+    fun drop(radiusDp: Float): Drawable = Surface(this, if (night) 0x33FFFFFF else 0xD9FFFFFF.toInt(), radiusDp * density, 1.4f)
+
+    @JvmOverloads
     fun pressable(view: View, background: Drawable?, radiusDp: Float = 22f) {
         val mask = rounded(Color.WHITE, radiusDp)
-        view.background = RippleDrawable(ColorStateList.valueOf(ripple), background, if (background == null) mask else null)
+        view.background = RippleDrawable(ColorStateList.valueOf(ripple), background, mask)
         view.isClickable = true
         view.isFocusable = true
     }
@@ -123,7 +130,7 @@ class Ui(val context: Context) {
         layoutParams = ViewGroup.LayoutParams(dp(sizeDp), dp(sizeDp))
     }
 
-    /** A round button with an icon (the toolbar's). */
+    /** A round button with an icon, flat (in a bar that's glass already). */
     fun iconButton(res: Int, description: String, color: Int = text, onClick: (View) -> Unit): ImageView = ImageView(context).apply {
         setImageResource(res)
         imageTintList = ColorStateList.valueOf(color)
@@ -137,26 +144,51 @@ class Ui(val context: Context) {
         isFocusable = true
         setOnClickListener(onClick)
         if (Build.VERSION.SDK_INT >= 26) tooltipText = description
-        layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
+        layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
     }
 
-    /** One UI's buttons: a pill, filled for the main action, tinted for the others. */
-    fun button(label: String, filled: Boolean, iconRes: Int = 0, onClick: (View) -> Unit): TextView = text(15f,
-        if (filled) onAccent else accent, semibold).apply {
-        text = label
-        gravity = Gravity.CENTER
-        minHeight = dp(44)
-        setPadding(dp(20), dp(10), dp(20), dp(10))
-        pressable(this, rounded(if (filled) accent else accentSoft, 22f))
-        if (iconRes != 0) {
-            val d = context.getDrawable(iconRes)!!.mutate()
-            d.setTint(if (filled) onAccent else accent)
-            d.setBounds(0, 0, dp(20), dp(20))
-            setCompoundDrawablesRelative(d, null, null, null)
-            compoundDrawablePadding = dp(8)
+    /** A round button of glass, over [source]. */
+    @JvmOverloads
+    fun glassButton(source: View, res: Int, description: String, onClick: View.OnClickListener, sizeDp: Int = 44): GlassPanel =
+        GlassPanel(this, source, -1f, Glass.CONTROL).apply {
+            addView(icon(res, this@Ui.text, 24), FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
+            contentDescription = description
+            if (Build.VERSION.SDK_INT >= 26) tooltipText = description
+            isClickable = true
+            isFocusable = true
+            GlassDrawable.makePressable(this)
+            setOnClickListener(onClick)
+            layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp))
         }
-        setOnClickListener(onClick)
+
+    /** A button's label, its icon right beside it (both centred), to go on a fill or on glass. */
+    private fun label(text: String, color: Int, iconRes: Int): LinearLayout = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER
+        minimumHeight = dp(44)
+        setPadding(dp(20), dp(10), dp(22), dp(10))
+        if (iconRes != 0) addView(icon(iconRes, color, 20), LinearLayout.LayoutParams(dp(20), dp(20)).apply { marginEnd = dp(8) })
+        addView(text(15f, color, semibold).apply { this.text = text })
+        contentDescription = text
     }
+
+    /** One UI's buttons: a pill, filled for the main action. */
+    fun button(text: String, filled: Boolean, iconRes: Int = 0, onClick: (View) -> Unit): View =
+        label(text, if (filled) onAccent else accent, iconRes).apply {
+            pressable(this, if (filled) rounded(accent, 22f) else surface(22f, accentSoft), 22f)
+            setOnClickListener(onClick)
+        }
+
+    /** The same on glass over [source], for the actions beside the main one. */
+    fun glassPill(source: View, text: String, iconRes: Int = 0, onClick: (View) -> Unit): View =
+        GlassPanel(this, source, -1f, Glass.CONTROL).apply {
+            addView(label(text, this@Ui.text, iconRes), FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
+            contentDescription = text
+            isClickable = true
+            isFocusable = true
+            GlassDrawable.makePressable(this)
+            setOnClickListener(onClick)
+        }
 
     /** A plain text button (accent text, no fill), as One UI's dialogs and cards have. */
     fun link(label: String, onClick: (View) -> Unit): TextView = text(14f, accent, semibold).apply {
@@ -166,9 +198,6 @@ class Ui(val context: Context) {
         pressable(this, null, 16f)
         setOnClickListener(onClick)
     }
-
-    /** One UI's tabs: a row of labels in a rounded track, the chosen one on a lighter pill. */
-    fun segments(labels: List<String>, selected: Int, onSelect: (Int) -> Unit): Segments = Segments(this, labels, selected, onSelect)
 
     /** A check in a circle: outlined when not done, filled with the accent when done. */
     fun checkCircle(done: Boolean, sizeDp: Int = 40): ImageView = ImageView(context).apply {
@@ -200,19 +229,65 @@ class Ui(val context: Context) {
     /** A small rounded label ("On hold", "Anime", "In library"). */
     fun badge(label: String, color: Int = accent, fill: Int = accentSoft): TextView = text(11f, color, semibold).apply {
         text = label
-        setPadding(dp(8), dp(3), dp(8), dp(3))
-        background = rounded(fill, 10f)
+        setPadding(dp(8), dp(4), dp(8), dp(4))
+        background = rounded(fill, 11f)
     }
 
     companion object {
         /** One UI's easing. */
+        @JvmField
         val EASE = PathInterpolator(0.22f, 0.25f, 0f, 1f)
     }
 }
 
+/** A rounded card whose edge catches the light: along the top left, and again at the bottom right. */
+class Surface(ui: Ui, private val color: Int, private val radius: Float, light: Float = 1f) : Drawable() {
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = this@Surface.color }
+    private val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = maxOf(1f, ui.density * 0.9f)
+    }
+    private val rect = RectF()
+    private val colors = if (ui.night) {
+        intArrayOf(white(0x59 * light), white(0x14 * light), white(0x0A * light), white(0x38 * light))
+    } else {
+        intArrayOf(Color.WHITE, white(153f), 0x0F000000, 0x1F000000)
+    }
+
+    private fun white(alpha: Float) = (alpha.toInt().coerceIn(0, 255) shl 24) or 0xFFFFFF
+
+    override fun onBoundsChange(bounds: Rect) {
+        val half = rim.strokeWidth / 2
+        rect.set(bounds.left + half, bounds.top + half, bounds.right - half, bounds.bottom - half)
+        // (the light falls from the top left, at a steady angle whatever the shape)
+        val reach = minOf(bounds.width(), bounds.height()).toFloat()
+        rim.shader = LinearGradient(bounds.left.toFloat(), bounds.top.toFloat(), bounds.right.toFloat(), bounds.top + maxOf(reach, bounds.height().toFloat()),
+            colors, floatArrayOf(0f, 0.3f, 0.7f, 1f), Shader.TileMode.CLAMP)
+    }
+
+    override fun draw(canvas: Canvas) {
+        val r = minOf(radius, rect.width() / 2, rect.height() / 2)
+        canvas.drawRoundRect(rect, r, r, fill)
+        canvas.drawRoundRect(rect, r, r, rim)
+    }
+
+    override fun getOutline(outline: Outline) = outline.setRoundRect(bounds, minOf(radius, bounds.width() / 2f, bounds.height() / 2f))
+
+    override fun setAlpha(alpha: Int) {
+        fill.alpha = Color.alpha(color) * alpha / 255
+        rim.alpha = alpha
+        invalidateSelf()
+    }
+
+    override fun setColorFilter(filter: ColorFilter?) {}
+
+    @Deprecated("Deprecated in Java")
+    override fun getOpacity() = PixelFormat.TRANSLUCENT
+}
+
 /** A thin rounded progress bar. */
-class ProgressLine(private val ui: Ui) : View(ui.context) {
-    private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ui.divider }
+class ProgressLine(ui: Ui) : View(ui.context) {
+    private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = if (ui.night) 0x40FFFFFF else 0x26000000 }
     private val bar = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ui.accent }
     var value = 0f
         set(v) {
@@ -228,7 +303,7 @@ class ProgressLine(private val ui: Ui) : View(ui.context) {
     }
 }
 
-/** One UI's sub-tabs. */
+/** Tabs in a row, to go in a capsule of glass: the chosen one on a lighter drop, which slides to it. */
 class Segments(private val ui: Ui, labels: List<String>, selected: Int, private val onSelect: (Int) -> Unit) : FrameLayout(ui.context) {
 
     private val row = LinearLayout(context)
@@ -240,13 +315,12 @@ class Segments(private val ui: Ui, labels: List<String>, selected: Int, private 
         private set
 
     init {
-        background = ui.rounded(ui.raised, 20f)
-        setPadding(ui.dp(3), ui.dp(3), ui.dp(3), ui.dp(3))
-        pill.background = ui.rounded(if (ui.night) 0xFF3A3A3A.toInt() else 0xFFFFFFFF.toInt(), 17f)
+        setPadding(ui.dp(4), ui.dp(4), ui.dp(4), ui.dp(4))
+        pill.background = ui.drop(19f)
         addView(pill, LayoutParams(0, LayoutParams.MATCH_PARENT))
         addView(row, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         labels.forEachIndexed { i, label ->
-            val item = ui.text(if (tight) 12f else 14f, ui.secondary, ui.semibold).apply {
+            val item = ui.text(if (tight) 12f else 14f, ui.onGlass, ui.semibold).apply {
                 text = label
                 gravity = Gravity.CENTER
                 val side = ui.dp(if (tight) 2 else 10)
@@ -271,7 +345,7 @@ class Segments(private val ui: Ui, labels: List<String>, selected: Int, private 
     }
 
     private fun style() {
-        items.forEachIndexed { i, item -> item.setTextColor(if (i == selected) ui.text else ui.secondary) }
+        items.forEachIndexed { i, item -> item.setTextColor(if (i == selected) (if (ui.look == Look.SAND) ui.accent else ui.text) else ui.onGlass) }
     }
 
     private fun placePill(animate: Boolean) {
@@ -287,151 +361,21 @@ class Segments(private val ui: Ui, labels: List<String>, selected: Int, private 
     }
 }
 
-/**
- * Glass over the page: what scrolls under it, blurred (Android 12 and later), under a tint and a rim of light.
- * It draws [source] (a sibling under it) into its own picture each frame, so it follows the scrolling.
- */
-class GlassPanel(
-    private val ui: Ui,
-    private val source: View,
-    private val radiusDp: Float,
-    /** Rounded at the top corners too (a floating bar), or only at the bottom (the top bar). */
-    private val floating: Boolean,
-) : FrameLayout(ui.context) {
-
-    private val node: RenderNode? = if (Build.VERSION.SDK_INT >= 31) RenderNode("glass") else null
-    private val path = Path()
-    private val rect = RectF()
-    private val tint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
-    private val line = Paint().apply { color = ui.divider }
-    private val mine = IntArray(2)
-    private val theirs = IntArray(2)
-    private var blurSet = false
-
-    /** How much of the glass shows (the top bar's fades in as the page scrolls under it). */
-    var glass = 1f
-        set(value) {
-            val v = value.coerceIn(0f, 1f)
-            if (v != field) {
-                field = v
-                invalidate()
-            }
-        }
-
-    /** How far down the glass reaches (the top bar's grows to take in the tabs as they stick). */
-    var glassBottom = -1
+/** A frame as wide as it's given, and as tall as its [ratio] (width / height) makes it, or as [fixedHeight] says. */
+class AspectFrame(context: Context, private val ratio: Float) : FrameLayout(context) {
+    /** (columns a pixel apart in width still line up) */
+    var fixedHeight = 0
         set(value) {
             if (value != field) {
                 field = value
-                updatePath()
-                invalidate()
+                requestLayout()
             }
         }
 
-    private val recorder = ViewTreeObserver.OnPreDrawListener {
-        record()
-        true
-    }
-
-    init {
-        setWillNotDraw(false)
-        rim.strokeWidth = maxOf(1f, ui.density * 0.8f)
-        if (floating) {
-            outlineProvider = object : ViewOutlineProvider() {
-                override fun getOutline(view: View, outline: Outline) =
-                    outline.setRoundRect(0, 0, view.width, view.height, radiusDp * ui.density)
-            }
-            elevation = if (ui.night) 0f else ui.dp(6).toFloat()
-        }
-    }
-
-    override fun onAttachedToWindow() {
-        super.onAttachedToWindow()
-        viewTreeObserver.addOnPreDrawListener(recorder)
-    }
-
-    override fun onDetachedFromWindow() {
-        viewTreeObserver.removeOnPreDrawListener(recorder)
-        super.onDetachedFromWindow()
-    }
-
-    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-        super.onSizeChanged(w, h, oldw, oldh)
-        updatePath()
-        val top = if (ui.night) 0x2EFFFFFF else 0xB3FFFFFF.toInt()
-        val bottom = if (ui.night) 0x0DFFFFFF else 0x40FFFFFF
-        rim.shader = LinearGradient(0f, 0f, w * 0.3f, h.toFloat(), top, bottom, Shader.TileMode.CLAMP)
-    }
-
-    private fun bottom() = if (glassBottom in 0..height) glassBottom else height
-
-    private fun updatePath() {
-        val r = radiusDp * ui.density
-        val half = rim.strokeWidth / 2
-        rect.set(half, half, width - half, bottom() - half)
-        path.reset()
-        if (floating) {
-            path.addRoundRect(rect, r, r, Path.Direction.CW)
-        } else {
-            path.addRect(0f, 0f, width.toFloat(), bottom().toFloat(), Path.Direction.CW)
-        }
-    }
-
-    private fun record() {
-        val node = node ?: return
-        if (width == 0 || height == 0 || source.width == 0 || glass <= 0f || !isShown) return
-        if (!blurSet) {
-            val radius = ui.dp(28).toFloat()
-            node.setRenderEffect(RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP))
-            blurSet = true
-        }
-        node.setPosition(0, 0, width, height)
-        getLocationInWindow(mine)
-        source.getLocationInWindow(theirs)
-        val canvas = node.beginRecording(width, height)
-        try {
-            canvas.drawColor(ui.page)
-            canvas.translate((theirs[0] - mine[0]).toFloat(), (theirs[1] - mine[1]).toFloat())
-            // (a view's own scrolling is applied by whoever draws it: here, that's this)
-            canvas.translate(-source.scrollX.toFloat(), -source.scrollY.toFloat())
-            source.draw(canvas)
-        } finally {
-            node.endRecording()
-        }
-    }
-
-    override fun draw(canvas: Canvas) {
-        if (glass > 0f) {
-            val bottom = bottom()
-            canvas.save()
-            canvas.clipPath(path)
-            val node = node
-            val blurred = node != null && canvas.isHardwareAccelerated
-            if (blurred) {
-                if (!node!!.hasDisplayList()) record()
-                if (node.hasDisplayList()) {
-                    node.alpha = glass
-                    canvas.drawRenderNode(node)
-                }
-            }
-            tint.color = if (blurred) {
-                if (ui.night) 0x8C101010.toInt() else 0xA6F7F7F7.toInt()
-            } else {
-                if (ui.night) 0xF0141414.toInt() else 0xF2F7F7F7.toInt()
-            }
-            tint.alpha = (Color.alpha(tint.color) * glass).toInt()
-            canvas.drawRect(0f, 0f, width.toFloat(), bottom.toFloat(), tint)
-            canvas.restore()
-            if (floating) {
-                rim.alpha = (255 * glass).toInt()
-                canvas.drawPath(path, rim)
-            } else {
-                line.alpha = (255 * glass).toInt()
-                canvas.drawRect(0f, bottom - rim.strokeWidth, width.toFloat(), bottom.toFloat(), line)
-            }
-        }
-        super.draw(canvas)
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val width = MeasureSpec.getSize(widthMeasureSpec)
+        val height = if (fixedHeight > 0) fixedHeight else (width / ratio).toInt()
+        super.onMeasure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
     }
 }
 

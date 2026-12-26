@@ -56,6 +56,9 @@ public class SettingsActivity extends AppCompatActivity {
             }
         }
 
+        if (com.brouken.player.tracker.Look.isSand(this)) {
+            setTheme(R.style.Theme_Prism_Settings_Sand);
+        }
         super.onCreate(savedInstanceState);
 
         setContentView(R.layout.settings_activity);
@@ -199,6 +202,30 @@ public class SettingsActivity extends AppCompatActivity {
                     editText.setSingleLine(true);
                     editText.setInputType(android.text.InputType.TYPE_CLASS_TEXT
                             | android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);
+                });
+            }
+
+            // Gemini key (the tracker's AI picks): likewise
+            androidx.preference.EditTextPreference preferenceGemini = findPreference(com.brouken.player.tracker.AiPicks.KEY);
+            if (preferenceGemini != null) {
+                preferenceGemini.setSummaryProvider(preference -> {
+                    final String key = ((androidx.preference.EditTextPreference) preference).getText();
+                    return getString(key == null || key.trim().isEmpty()
+                            ? R.string.pref_gemini_key_summary_empty : R.string.pref_gemini_key_summary_set);
+                });
+                preferenceGemini.setOnBindEditTextListener(editText -> {
+                    editText.setSingleLine(true);
+                    editText.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                            | android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);
+                });
+            }
+
+            // The app's colors: shown at once
+            final ListPreference colors = findPreference(com.brouken.player.tracker.Look.KEY);
+            if (colors != null) {
+                colors.setOnPreferenceChangeListener((preference, value) -> {
+                    requireView().post(() -> requireActivity().recreate());
+                    return true;
                 });
             }
 
