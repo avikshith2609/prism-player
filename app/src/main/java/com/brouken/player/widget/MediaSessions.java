@@ -89,6 +89,14 @@ public final class MediaSessions {
 
     /** Whether the person has let Prism Player see what's playing (Notification access). */
     public static boolean hasAccess(Context context) {
+        if (android.os.Build.VERSION.SDK_INT >= 27) {
+            final android.app.NotificationManager notifications = context.getSystemService(android.app.NotificationManager.class);
+            try {
+                return notifications != null && notifications.isNotificationListenerAccessGranted(listener(context));
+            } catch (RuntimeException e) {
+                return false;
+            }
+        }
         final String enabled = Settings.Secure.getString(context.getContentResolver(), "enabled_notification_listeners");
         if (TextUtils.isEmpty(enabled)) {
             return false;
