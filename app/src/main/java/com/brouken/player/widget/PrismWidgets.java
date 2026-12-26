@@ -384,6 +384,18 @@ public final class PrismWidgets {
                 text(views, R.id.prism_widget_line, line, p -> p.secondary);
                 views.setInt(R.id.prism_widget_title, "setMaxLines", plan.titleLines);
             }
+            // Beside a video's frame (shorter than the widget): the text as high as the frame, from its top
+            // to its bottom, the buttons level with its bottom edge, not lost below it
+            if (plan.type == Plan.WIDE && Build.VERSION.SDK_INT >= 31) {
+                final float fontScale2 = Math.max(1f, context.getResources().getConfiguration().fontScale);
+                final float needed = (plan.titleLines * 22f + 20f + 18f + 46f) * fontScale2;
+                if (plan.artHeight >= needed) {
+                    views.setViewLayoutHeight(R.id.prism_widget_column, plan.artHeight, android.util.TypedValue.COMPLEX_UNIT_DIP);
+                } else {
+                    views.setViewLayoutHeight(R.id.prism_widget_column, android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                            android.util.TypedValue.COMPLEX_UNIT_PX);
+                }
+            }
             // (no line with the app's name: what's playing says enough)
             if (plan.type == Plan.WIDE || plan.type == Plan.BIG) {
                 views.setViewVisibility(R.id.prism_widget_source_row, View.GONE);

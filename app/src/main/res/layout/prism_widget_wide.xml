@@ -11,6 +11,7 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:baselineAligned="false"
+        android:gravity="center_vertical"
         android:orientation="horizontal"
         android:padding="16dp">
 
@@ -23,6 +24,7 @@
             android:scaleType="fitXY" />
 
         <LinearLayout
+            android:id="@+id/prism_widget_column"
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_marginStart="14dp"
@@ -85,6 +87,7 @@
                 android:id="@+id/prism_widget_controls"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:layout_gravity="center_horizontal"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
