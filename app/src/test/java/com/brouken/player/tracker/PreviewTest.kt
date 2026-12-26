@@ -114,9 +114,13 @@ class PreviewTest {
                 d.pause().stop().destroy()
             }
             val f = Robolectric.buildActivity(FilesActivity::class.java).setup()
-            settle(f.get(), 20)
+            settle(f.get(), 45)
             shot("$tag-files", f.get())
             f.pause().stop().destroy()
+            val g = Robolectric.buildActivity(com.brouken.player.SettingsActivity::class.java, Intent().putExtra("scrollTo", "geminiKey")).setup()
+            settle(g.get(), 20)
+            shot("$tag-settings", g.get())
+            g.pause().stop().destroy()
         }
         for (entry in TrackerStore.allEntries()) TrackerStore.remove(entry.title.id)
         TrackerStore.changed()
@@ -132,10 +136,15 @@ class PreviewTest {
             shadowOf(context.packageManager).addResolveInfoForIntent(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(type), info)
         }
         shadowOf(RuntimeEnvironment.getApplication()).grantPermissions("android.permission.READ_MEDIA_VIDEO")
-        val cursor = org.robolectric.fakes.RoboCursor()
-        cursor.setColumnNames(listOf("_id", "_display_name", "duration"))
-        cursor.setResults((1..9).map { arrayOf<Any>(it.toLong(), "Holiday clip $it.mp4", 60_000L * it) }.toTypedArray())
-        shadowOf(context.contentResolver).setCursor(android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI, cursor)
+        org.robolectric.shadows.ShadowContentResolver.registerProviderInternal("media", object : android.content.ContentProvider() {
+            override fun onCreate() = true
+            override fun query(uri: android.net.Uri, p: Array<String>?, s: String?, a: Array<String>?, o: String?): android.database.Cursor =
+                android.database.MatrixCursor(arrayOf("_id", "_display_name", "duration")).apply { for (i in 1..6) addRow(arrayOf<Any>(i.toLong(), "Holiday clip $i.mp4", 60_000L * i)) }
+            override fun getType(uri: android.net.Uri): String? = null
+            override fun insert(uri: android.net.Uri, v: android.content.ContentValues?): android.net.Uri? = null
+            override fun delete(uri: android.net.Uri, s: String?, a: Array<String>?) = 0
+            override fun update(uri: android.net.Uri, v: android.content.ContentValues?, s: String?, a: Array<String>?) = 0
+        })
     }
 
     private fun scroll(a: Activity, dp: Int) {

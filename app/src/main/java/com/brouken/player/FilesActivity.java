@@ -35,10 +35,17 @@ import android.widget.TextView;
 import androidx.annotation.Nullable;
 import androidx.documentfile.provider.DocumentFile;
 
+import com.brouken.player.tracker.Episode;
 import com.brouken.player.tracker.Frost;
 import com.brouken.player.tracker.Look;
 import com.brouken.player.tracker.NavBar;
+import com.brouken.player.tracker.Posters;
+import com.brouken.player.tracker.ShowSummary;
+import com.brouken.player.tracker.Title;
+import com.brouken.player.tracker.TitleActivity;
 import com.brouken.player.tracker.TrackerActivity;
+import com.brouken.player.tracker.TrackerOnline;
+import com.brouken.player.tracker.TrackerStore;
 import com.brouken.player.tracker.Ui;
 import com.brouken.player.widget.WatchHistory;
 
@@ -262,6 +269,7 @@ public class FilesActivity extends Activity {
             showHome();
         }
         if (ui != null) {
+            loadNextUp();
             loadRecent();
         }
         // A newer release, at most every 12 hours
@@ -445,6 +453,24 @@ public class FilesActivity extends Activity {
         return Build.VERSION.SDK_INT < 23 || checkSelfPermission(videosPermission()) == PackageManager.PERMISSION_GRANTED;
     }
 
+    /** The shows being watched lately, from the tracker (null: not looked up yet). */
+    @Nullable
+    private List<ShowSummary> nextUp;
+
+    private void loadNextUp() {
+        TrackerStore.INSTANCE.init(this);
+        com.brouken.player.info.TitleLookup.init(this);
+        TrackerStore.INSTANCE.snapshot(snapshot -> {
+            final List<ShowSummary> shows = snapshot.getUpNext();
+            final boolean same = shows.equals(nextUp);
+            nextUp = shows;
+            if (!same && stack.isEmpty() && !isDestroyed()) {
+                showHome();
+            }
+            return kotlin.Unit.INSTANCE;
+        });
+    }
+
     private void loadRecent() {
         if (!mayReadVideos()) {
             return;
@@ -490,7 +516,7 @@ public class FilesActivity extends Activity {
 
         // What was playing last, beside what can be opened (above it on a phone)
         final List<View> open = new ArrayList<>();
-        open.add(tile(R.drawable.ncp_home_video, getString(R.string.home_device_videos), getString(R.string.files_device_detail), this::openDeviceVideos));
+        open.add(tile(R.drawable.ncp_home_video, getString(R.string.files_device), getString(R.string.files_device_detail), this::openDeviceVideos));
         open.add(tile(R.drawable.ncp_home_file, getString(R.string.home_open_file), getString(R.string.files_file_detail), this::pickFile));
         open.add(tile(R.drawable.ncp_home_link, getString(R.string.home_open_link), getString(R.string.files_link_detail), this::askLink));
         open.add(tile(R.drawable.tracker_play, getString(R.string.home_join_room), getString(R.string.home_join_room_detail), this::askRoom));
@@ -499,7 +525,7 @@ public class FilesActivity extends Activity {
         if (last != null && usable >= dp(760)) {
             final LinearLayout both = new LinearLayout(this);
             both.setClipChildren(false);
-            final int height = dp(2 * 128 + GAP);
+            final int height = dp(2 * TILE + GAP);
             both.addView(last, new LinearLayout.LayoutParams(0, height, 1));
             final LinearLayout beside = new LinearLayout(this);
             beside.setOrientation(LinearLayout.VERTICAL);
@@ -515,6 +541,18 @@ public class FilesActivity extends Activity {
                 space(GAP);
             }
             grid(content, open, usable >= dp(760) ? 4 : 2);
+        }
+
+        // The next episodes of the shows being watched
+        if (nextUp != null && !nextUp.isEmpty()) {
+            heading(getString(R.string.files_up_next));
+            final List<View> shows = new ArrayList<>();
+            final int columns = columns(200, 2);
+            final int width = (usable - (columns - 1) * dp(GAP)) / columns;
+            for (ShowSummary show : nextUp.subList(0, Math.min(nextUp.size(), columns * 2))) {
+                shows.add(showTile(show, width, width * 9 / 16));
+            }
+            grid(content, shows, columns);
         }
 
         // The newest videos on the device
@@ -575,6 +613,7 @@ public class FilesActivity extends Activity {
     }
 
     private static final int GAP = 12;
+    private static final int TILE = 140;
 
     /** How many columns at least so wide (dp) fit the page. */
     private int columns(int leastDp, int fewest) {
@@ -589,9 +628,10 @@ public class FilesActivity extends Activity {
             line.setClipChildren(false);
             for (int j = 0; j < columns; j++) {
                 final View view = i + j < views.size() ? views.get(i + j) : new View(this);
-                final ViewGroup.LayoutParams own = view.getLayoutParams();
+                // (all of a line match its tallest, the empty places too: one that didn't would set the line's height)
+                final ViewGroup.LayoutParams own = views.get(i).getLayoutParams();
                 final LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0,
-                        own != null && own.height > 0 ? own.height : i + j < views.size() ? ViewGroup.LayoutParams.MATCH_PARENT : 1, 1);
+                        own != null && own.height > 0 ? own.height : ViewGroup.LayoutParams.MATCH_PARENT, 1);
                 params.setMarginStart(j == 0 ? 0 : dp(GAP));
                 line.addView(view, params);
             }
@@ -638,7 +678,7 @@ public class FilesActivity extends Activity {
         tile.addView(under, at);
         tile.setContentDescription(title);
         tile.setOnClickListener(v -> open.run());
-        tile.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(128)));
+        tile.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(TILE)));
         return tile;
     }
 
@@ -716,6 +756,24 @@ public class FilesActivity extends Activity {
                     frost.picture(still, tile.getWidth(), tile.getHeight());
                 }));
             }
+        });
+        return tile;
+    }
+
+    /** A show from the tracker, on a picture of its next episode. */
+    private View showTile(ShowSummary show, int width, int height) {
+        final Title title = show.getEntry().getTitle();
+        final Episode next = show.getNext();
+        final String episode = next == null ? null : next.getTitle() == null ? next.getLabel() : next.getLabel() + " · " + next.getTitle();
+        final Object[] parts = pictureTile(title.getTitle(), episode, 13.5f, 20);
+        final View tile = (View) parts[0];
+        final Frost frost = (Frost) parts[2];
+        tile.setLayoutParams(new LinearLayout.LayoutParams(width, height));
+        tile.setOnClickListener(v -> startActivity(new Intent(this, TitleActivity.class).putExtra(TitleActivity.EXTRA_ID, title.getId())));
+        final String still = next != null && next.getStill() != null ? next.getStill() : TrackerOnline.INSTANCE.backdrop(title);
+        Posters.INSTANCE.load((ImageView) parts[1], still, "w780", Math.min(780, width), Color.TRANSPARENT, picture -> {
+            frost.picture(picture, width, height);
+            return kotlin.Unit.INSTANCE;
         });
         return tile;
     }

@@ -124,7 +124,7 @@
     <string name="tracker_import">Import library</string>
     <string name="tracker_export">Export library (zip)</string>
     <string name="tracker_refresh">Update from TMDB</string>
-    <string name="tracker_keys">TMDB and MDBList keys</string>
+    <string name="tracker_keys">Keys (TMDB, MDBList, Gemini)</string>
     <string name="tracker_player_settings">Player settings</string>
     <string name="tracker_updating">Updating shows…</string>
     <string name="tracker_update_failed">Couldn’t update. Check your connection.</string>
@@ -216,7 +216,7 @@
     <string name="tracker_ai_failed">Gemini said no: %1$s</string>
     <string name="tracker_ai_offline">Couldn’t reach Gemini. Check your connection.</string>
     <string name="tracker_ai_nothing">Gemini had nothing new to suggest this time.</string>
-    <string name="tracker_search_hint_ai">Movies, TV shows, anime, or what you feel like</string>
+    <string name="tracker_search_hint_ai">A title, or what you feel like</string>
 
     <!-- Calendar, tiles -->
     <string name="tracker_whole_month">Whole month</string>
@@ -240,7 +240,9 @@
     <string name="files_recent">Newest on this device</string>
     <string name="files_recent_ask">Show the newest videos on this device here.</string>
     <string name="files_allow">Allow</string>
-    <string name="files_device_detail">By folder</string>
+    <string name="files_device">On this device</string>
+    <string name="files_device_detail">Videos, by folder</string>
+    <string name="files_up_next">Your next episodes</string>
     <string name="files_file_detail">Choose one</string>
     <string name="files_link_detail">Web, SMB, WebDAV</string>
     <string name="files_find_detail">SMB, DLNA and TorrServer</string>
