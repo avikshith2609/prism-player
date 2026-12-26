@@ -151,7 +151,7 @@
 
     <!-- A title -->
     <string name="tracker_back">Back</string>
-    <string name="tracker_imdb">IMDb</string>
+    <string name="tracker_imdb">Rating</string>
     <string name="tracker_critics">Critics</string>
     <string name="tracker_audience">Audience</string>
     <string name="tracker_add_watchlist">Add to watchlist</string>
