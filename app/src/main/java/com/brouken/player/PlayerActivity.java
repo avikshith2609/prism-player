@@ -953,6 +953,54 @@ public class PlayerActivity extends Activity {
         stillPositionMs = C.TIME_UNSET;
     }
 
+    /**
+     * A small frame of the video for the video widget (Prism Player's own media session has no picture):
+     * while it plays, now and then, and as it pauses; only with a video widget on the home screen. It's
+     * also the widget's Continue watching picture (an HDR video has no other: its still isn't kept).
+     */
+    private final Runnable widgetFrame = this::captureWidgetFrame;
+
+    private void captureWidgetFrame() {
+        playerView.removeCallbacks(widgetFrame);
+        if (player == null || player.getVideoFormat() == null || !frameRendered
+                || !com.brouken.player.widget.PrismWidgets.present(this, com.brouken.player.widget.PrismWidgets.VIDEO)) {
+            return;
+        }
+        if (player.isPlaying()) {
+            playerView.postDelayed(widgetFrame, 60_000);
+        }
+        final View view = playerView.getVideoSurfaceView();
+        if (!(view instanceof android.view.SurfaceView) || view.getWidth() <= 0 || view.getHeight() <= 0) {
+            return;
+        }
+        final android.view.SurfaceView surface = (android.view.SurfaceView) view;
+        if (surface.getHolder().getSurface() == null || !surface.getHolder().getSurface().isValid()) {
+            return;
+        }
+        final int width = Math.min(640, view.getWidth());
+        final int height = Math.max(16, Math.round(view.getHeight() * (width / (float) view.getWidth())));
+        final android.graphics.Bitmap bitmap;
+        try {
+            bitmap = android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888);
+        } catch (OutOfMemoryError e) {
+            return;
+        }
+        final String key = widgetKey();
+        try {
+            android.view.PixelCopy.request(surface, bitmap, result -> {
+                if (result != android.view.PixelCopy.SUCCESS) {
+                    return;
+                }
+                com.brouken.player.widget.LiveFrame.set(bitmap);
+                if (key != null) {
+                    com.brouken.player.widget.WatchHistory.saveStill(getApplicationContext(), key, bitmap);
+                }
+                com.brouken.player.widget.PrismWidgets.refresh(this, com.brouken.player.widget.PrismWidgets.VIDEO);
+            }, new android.os.Handler(android.os.Looper.getMainLooper()));
+        } catch (IllegalArgumentException ignored) {
+        }
+    }
+
     /** The app that opened the video playing (Nuvio...), or null: the video widget opens it again. */
     @Nullable
     private String launchedBy;
@@ -1619,6 +1667,10 @@ public class PlayerActivity extends Activity {
 
     @Override
     public void onPictureInPictureModeChanged(boolean isInPictureInPictureMode, Configuration newConfig) {
+        if (isInPictureInPictureMode) {
+            playerView.removeCallbacks(widgetFrame);
+            playerView.postDelayed(widgetFrame, 600);
+        }
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig);
 
         if (isInPictureInPictureMode) {
@@ -5099,6 +5151,9 @@ public class PlayerActivity extends Activity {
         @Override
         public void onIsPlayingChanged(boolean isPlaying) {
             videoPlaying = isPlaying;
+            // (the video widget shows a frame of it: a new one shortly after it plays, or as it pauses)
+            playerView.removeCallbacks(widgetFrame);
+            playerView.postDelayed(widgetFrame, isPlaying ? 1500 : 300);
             resetUpscalePace();
             if (isPlaying) {
                 // Played (the play button, or the choice itself): the question is answered
@@ -9441,6 +9496,7 @@ public class PlayerActivity extends Activity {
         resumeSettledUri = null;
         appResumeKeyFor = null;
         launchedBy = referrerPackage(intent);
+        com.brouken.player.widget.LiveFrame.set(null);
         final Uri uri = intent.getData();
         if (SubtitleUtils.isSubtitle(uri, type)) {
             handleSubtitles(uri);

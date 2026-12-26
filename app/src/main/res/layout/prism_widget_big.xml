@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The picture on top, what's playing under it, and big buttons -->
+<!-- The picture on top, what's playing and how far under it, and big buttons -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@android:id/background"
     android:layout_width="match_parent"
@@ -28,29 +28,30 @@
             android:layout_marginTop="14dp"
             android:orientation="vertical">
 
-                <LinearLayout
-                    android:id="@+id/prism_widget_source_row"
+            <LinearLayout
+                android:id="@+id/prism_widget_source_row"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="6dp"
+                android:gravity="center_vertical|start"
+                android:orientation="horizontal"
+                android:visibility="gone">
+
+                <ImageView
+                    android:id="@+id/prism_widget_source_icon"
+                    android:layout_width="16dp"
+                    android:layout_height="16dp"
+                    android:contentDescription="@null"
+                    android:scaleType="fitCenter" />
+
+                <TextView
+                    android:id="@+id/prism_widget_source"
+                    style="@style/PrismWidget.Text.Line"
                     android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginBottom="6dp"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
-
-                    <ImageView
-                        android:id="@+id/prism_widget_source_icon"
-                        android:layout_width="16dp"
-                        android:layout_height="16dp"
-                        android:contentDescription="@null"
-                        android:scaleType="fitCenter" />
-
-                    <TextView
-                        android:id="@+id/prism_widget_source"
-                        style="@style/PrismWidget.Text.Line"
-                        android:layout_width="wrap_content"
-                        android:layout_marginStart="6dp"
-                        android:layout_marginTop="0dp"
-                        android:textSize="12sp" />
-                </LinearLayout>
+                    android:layout_marginStart="6dp"
+                    android:layout_marginTop="0dp"
+                    android:textSize="12sp" />
+            </LinearLayout>
 
             <TextView
                 android:id="@+id/prism_widget_title"
@@ -62,17 +63,45 @@
                 style="@style/PrismWidget.Text.Line"
                 android:textSize="14sp" />
 
+            <LinearLayout
+                android:id="@+id/prism_widget_timeline"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:visibility="gone">
+
+                <Chronometer
+                    android:id="@+id/prism_widget_elapsed"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFeatureSettings="tnum"
+                    android:includeFontPadding="false"
+                    android:textColor="@color/prism_widget_secondary"
+                    android:textSize="11sp" />
+
                 <ProgressBar
                     android:id="@+id/prism_widget_progress"
                     style="?android:attr/progressBarStyleHorizontal"
-                    android:layout_width="match_parent"
+                    android:layout_width="0dp"
                     android:layout_height="4dp"
-                    android:layout_marginTop="10dp"
-                    android:layout_marginBottom="4dp"
-                    android:progressBackgroundTint="@color/prism_widget_button"
+                    android:layout_marginStart="8dp"
+                    android:layout_marginEnd="8dp"
+                    android:layout_weight="1"
                     android:progressDrawable="@drawable/prism_widget_progress"
-                    android:progressTint="@color/prism_widget_accent"
-                    android:visibility="gone" />
+                    android:progressBackgroundTint="@color/prism_widget_button"
+                    android:progressTint="@color/prism_widget_accent" />
+
+                <Chronometer
+                    android:id="@+id/prism_widget_remaining"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFeatureSettings="tnum"
+                    android:includeFontPadding="false"
+                    android:textColor="@color/prism_widget_secondary"
+                    android:textSize="11sp" />
+            </LinearLayout>
         </LinearLayout>
 
         <LinearLayout
@@ -86,6 +115,7 @@
                 android:id="@+id/prism_widget_controls"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:layout_gravity="center_horizontal"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
@@ -103,8 +133,8 @@
                     style="@style/PrismWidget.Button"
                     android:layout_width="56dp"
                     android:layout_height="56dp"
-                    android:layout_marginStart="10dp"
-                    android:layout_marginEnd="10dp"
+                    android:layout_marginStart="12dp"
+                    android:layout_marginEnd="12dp"
                     android:padding="15dp"
                     android:background="@drawable/prism_widget_circle"
                     android:backgroundTint="@color/prism_widget_button"

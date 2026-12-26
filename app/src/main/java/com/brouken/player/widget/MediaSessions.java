@@ -51,6 +51,8 @@ public final class MediaSessions {
     /** What one app is playing, as the widgets show it. */
     public static final class Now {
         public final String packageName;
+        /** The app's name, or null where Android doesn't say it. */
+        @Nullable
         public final String appName;
         @Nullable
         public final Bitmap appIcon;
@@ -66,7 +68,7 @@ public final class MediaSessions {
         @Nullable
         public final PendingIntent open;
 
-        Now(String packageName, String appName, @Nullable Bitmap appIcon, String title, String subtitle,
+        Now(String packageName, @Nullable String appName, @Nullable Bitmap appIcon, String title, String subtitle,
             @Nullable Bitmap art, boolean playing, boolean video, long positionMs, long durationMs,
             @Nullable PendingIntent open) {
             this.packageName = packageName;
@@ -189,8 +191,12 @@ public final class MediaSessions {
                 : TextUtils.isEmpty(album) || album.equals(title) ? artist : artist + " · " + album;
 
         final String packageName = controller.getPackageName();
-        final Bitmap art = art(context, metadata);
         final boolean ours = context.getPackageName().equals(packageName);
+        Bitmap art = art(context, metadata);
+        if (art == null && ours) {
+            // (Prism Player's session has no picture: a recent frame of the video)
+            art = LiveFrame.get();
+        }
         final boolean video = ours || (art != null && art.getWidth() >= art.getHeight() * 1.3f);
         final boolean playing = state != null && (state.getState() == PlaybackState.STATE_PLAYING
                 || state.getState() == PlaybackState.STATE_BUFFERING
@@ -198,7 +204,7 @@ public final class MediaSessions {
                 || state.getState() == PlaybackState.STATE_REWINDING);
 
         final PackageManager pm = context.getPackageManager();
-        String appName = packageName;
+        String appName = null;
         Bitmap appIcon = null;
         try {
             final ApplicationInfo info = pm.getApplicationInfo(packageName, 0);
@@ -361,6 +367,7 @@ public final class MediaSessions {
             if (!now.equals(shown)) {
                 shown = now;
                 PrismWidgets.refreshMediaSoon(context);
+                checkTicking(context);
             }
         }
 
@@ -395,6 +402,43 @@ public final class MediaSessions {
                 + Objects.toString(metadata.getString(MediaMetadata.METADATA_KEY_ARTIST)) + "\u0001"
                 + Objects.toString(metadata.getString(MediaMetadata.METADATA_KEY_ALBUM)) + "\u0001"
                 + (art == null ? 0 : art.getWidth() * 31 + art.getHeight() + art.getGenerationId()) + "\u0001" + playing;
+    }
+
+    // While something plays, the widgets' timeline moves on every 20 s (the times next to it count by
+    // themselves); not with the screen off
+    @Nullable
+    private static Context tickContext;
+    private static final Runnable tick = new Runnable() {
+        @Override
+        public void run() {
+            final Context context = tickContext;
+            if (context == null || !anyPlaying()) {
+                return;
+            }
+            final android.os.PowerManager power = context.getSystemService(android.os.PowerManager.class);
+            if (power == null || power.isInteractive()) {
+                PrismWidgets.refreshMediaSoon(context);
+            }
+            handler.postDelayed(this, 20_000L);
+        }
+    };
+
+    private static boolean anyPlaying() {
+        for (Watched one : watched.values()) {
+            final PlaybackState state = one.controller.getPlaybackState();
+            if (state != null && state.getState() == PlaybackState.STATE_PLAYING) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void checkTicking(Context context) {
+        tickContext = context.getApplicationContext();
+        handler.removeCallbacks(tick);
+        if (anyPlaying()) {
+            handler.postDelayed(tick, 20_000L);
+        }
     }
 
     static void start(Context context) {
@@ -447,5 +491,6 @@ public final class MediaSessions {
         }
         watched.clear();
         watched.putAll(keep);
+        checkTicking(context);
     }
 }

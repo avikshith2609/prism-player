@@ -19,6 +19,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.text.SpannableString;
 import android.text.Spanned;
 import android.text.TextUtils;
@@ -81,6 +82,20 @@ public final class PrismWidgets {
 
     static ComponentName provider(Context context, int kind) {
         return new ComponentName(context, kind == MUSIC ? MusicWidget.class : VideoWidget.class);
+    }
+
+    /** Whether there's a widget of this kind on the home screen. */
+    public static boolean present(Context context, int kind) {
+        try {
+            final AppWidgetManager manager = AppWidgetManager.getInstance(context);
+            if (manager == null) {
+                return false;
+            }
+            final int[] ids = manager.getAppWidgetIds(provider(context, kind));
+            return ids != null && ids.length > 0;
+        } catch (RuntimeException e) {
+            return false;
+        }
     }
 
     /** What's playing changed: both widgets again, shortly (a burst of changes is drawn once). */
@@ -256,7 +271,7 @@ public final class PrismWidgets {
             }
             // Square-ish, for music: the cover as large as the widget, the text and buttons over it
             if (!wide && width >= 170f && height >= 170f && height <= width * 1.4f && width <= height * 1.4f) {
-                return new Plan(COVER, width, height, width >= 220f ? 3 : 1, false, 1);
+                return new Plan(COVER, width, height, width >= 220f ? 3 : 1, height >= 260f * scale, 1);
             }
             if (width < 190f) {
                 return new Plan(SMALL, width, height, 1, false, 2);
@@ -273,8 +288,8 @@ public final class PrismWidgets {
                 if (text < 130f) {
                     return new Plan(SMALL, width, height, 1, false, 2);
                 }
-                return new Plan(WIDE, artWidth, artHeight, text >= 140f ? 3 : 1, false,
-                        height >= 150f * scale ? 2 : 1);
+                return new Plan(WIDE, artWidth, artHeight, text >= 140f ? 3 : 1, height >= 150f * scale,
+                        height >= 170f * scale ? 2 : 1);
             }
             float artWidth = width - 32f;
             float artHeight = artWidth / ratio;
@@ -283,7 +298,7 @@ public final class PrismWidgets {
                 artHeight = Math.max(60f, most);
                 artWidth = artHeight * ratio;
             }
-            return new Plan(BIG, artWidth, artHeight, 3, false, 2);
+            return new Plan(BIG, artWidth, artHeight, 3, true, 2);
         }
     }
 
@@ -333,14 +348,18 @@ public final class PrismWidgets {
             if (content.now == null && content.entry == null) {
                 return message(content);
             }
-            final Plan plan = Plan.of(kind == VIDEO, size.getWidth(), size.getHeight(), fontScale);
+            final boolean music = kind == MUSIC;
+            final Plan plan = Plan.of(!music, size.getWidth(), size.getHeight(), fontScale);
+            // (music centres its text beside or under the cover; a video's stays at the start, like a title)
             final int layout = plan.type == Plan.STRIP ? R.layout.prism_widget_strip
                     : plan.type == Plan.SMALL ? R.layout.prism_widget_small
                     : plan.type == Plan.COVER ? R.layout.prism_widget_cover
-                    : plan.type == Plan.WIDE ? R.layout.prism_widget_wide : R.layout.prism_widget_big;
+                    : plan.type == Plan.WIDE ? (music ? R.layout.prism_widget_wide_centered : R.layout.prism_widget_wide)
+                    : music ? R.layout.prism_widget_big_centered : R.layout.prism_widget_big;
             final RemoteViews views = new RemoteViews(context.getPackageName(), layout);
             // (the picture fills the widget: white text and buttons over it, no background color)
             final boolean small = plan.type == Plan.SMALL || plan.type == Plan.COVER;
+            final boolean hasTimeline = plan.type == Plan.WIDE || plan.type == Plan.BIG || plan.type == Plan.COVER;
             if (small) {
                 if (Build.VERSION.SDK_INT >= 31) {
                     // The picture is all there is to see. Its corners are rounded here: the launcher might
@@ -354,18 +373,16 @@ public final class PrismWidgets {
             final MediaSessions.Now now = content.now;
             final WatchHistory.Entry entry = content.entry;
             final String title = now != null ? now.title : entry.title;
+            final long position = now != null ? now.positionMs : entry.positionMs;
+            final long duration = Math.max(0L, now != null ? now.durationMs : entry.durationMs);
+            final boolean timeline = hasTimeline && duration > 0;
             final String line;
-            long position = 0L;
-            long duration = 0L;
             if (now != null) {
                 line = now.subtitle;
-                if (kind == VIDEO) {
-                    position = now.positionMs;
-                    duration = now.durationMs;
-                }
+            } else if (timeline) {
+                // (the times are on the timeline)
+                line = entry.detail;
             } else {
-                position = entry.positionMs;
-                duration = entry.durationMs;
                 final String at = duration > 0 ? context.getString(R.string.prism_widget_at,
                         time(position), time(duration)) : time(position);
                 line = TextUtils.isEmpty(entry.detail) ? at : entry.detail + " · " + at;
@@ -384,13 +401,47 @@ public final class PrismWidgets {
                 text(views, R.id.prism_widget_line, line, p -> p.secondary);
                 views.setInt(R.id.prism_widget_title, "setMaxLines", plan.titleLines);
             }
-            // (no line with the app's name: what's playing says enough)
-            if (plan.type == Plan.WIDE || plan.type == Plan.BIG) {
-                views.setViewVisibility(R.id.prism_widget_source_row, View.GONE);
+            views.setViewVisibility(R.id.prism_widget_line, TextUtils.isEmpty(line) ? View.GONE : View.VISIBLE);
+
+            // The app it's playing in, with its icon (or Continue watching), where there's room
+            if (hasTimeline) {
+                final String name = now != null ? now.appName : context.getString(R.string.prism_widget_continue);
+                final boolean show = plan.source && !TextUtils.isEmpty(name);
+                views.setViewVisibility(R.id.prism_widget_source_row, show ? View.VISIBLE : View.GONE);
+                if (show) {
+                    if (small) {
+                        views.setTextViewText(R.id.prism_widget_source, name);
+                    } else {
+                        text(views, R.id.prism_widget_source, name, p -> p.secondary);
+                    }
+                    if (now == null) {
+                        views.setImageViewResource(R.id.prism_widget_source_icon, R.mipmap.ic_launcher);
+                    } else if (now.appIcon != null) {
+                        views.setImageViewBitmap(R.id.prism_widget_source_icon, now.appIcon);
+                    } else {
+                        views.setViewVisibility(R.id.prism_widget_source_icon, View.GONE);
+                    }
+                }
             }
 
-            // How far
-            if (duration > 0 && (entry != null || kind == VIDEO)) {
+            // How far: the timeline, with the time gone and the time left counting by themselves while it plays
+            if (timeline) {
+                views.setViewVisibility(R.id.prism_widget_timeline, View.VISIBLE);
+                views.setProgressBar(R.id.prism_widget_progress, 1000,
+                        (int) Math.max(0, Math.min(1000, position * 1000 / duration)), false);
+                final long clock = SystemClock.elapsedRealtime();
+                final boolean running = now != null && now.playing;
+                final long left = Math.max(0L, duration - position);
+                views.setChronometer(R.id.prism_widget_elapsed, clock - position, null, running);
+                views.setChronometer(R.id.prism_widget_remaining, clock + left, "-%s", running);
+                views.setChronometerCountDown(R.id.prism_widget_remaining, true);
+                if (!small) {
+                    color(views, R.id.prism_widget_elapsed, "setTextColor", p -> p.secondary);
+                    color(views, R.id.prism_widget_remaining, "setTextColor", p -> p.secondary);
+                    tint(views, R.id.prism_widget_progress, "setProgressTintList", p -> p.accent);
+                    tint(views, R.id.prism_widget_progress, "setProgressBackgroundTintList", p -> p.button);
+                }
+            } else if (!hasTimeline && duration > 0 && (entry != null || !music)) {
                 views.setViewVisibility(R.id.prism_widget_progress, View.VISIBLE);
                 views.setProgressBar(R.id.prism_widget_progress, 1000,
                         (int) Math.max(0, Math.min(1000, position * 1000 / duration)), false);

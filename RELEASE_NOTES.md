@@ -1,4 +1,9 @@
 ### What's new
+- **Widgets, from your notes:**
+  - *Video widget with Prism Player:* a video playing in Prism Player (from Nuvio too) now shows a frame of it, as YouTube shows its thumbnail, refreshed every minute while it plays and as it pauses. An HDR video gets a Continue watching picture this way as well.
+  - *A timeline for music too:* the Now playing widget shows how far into the song you are, with the time gone and the time left counting live next to it (the bar itself moves on every 20 seconds while something plays, not with the screen off). The video widget's timeline has the times too.
+  - *Centred music:* the song and artist are centred beside or under the cover.
+  - *The app's name and icon are back,* now that they show properly (Apple Music, YouTube, Prism Player, not the package name), where there's room.
 - **Now playing widget: a bigger cover:** in a square-ish widget the album cover now fills the whole widget, edge to edge, with the song, the artist and the buttons over its lower part. The line with the app's name is gone (the other layouts too).
 - **Widgets with the picture at the side: no gap, buttons centred:** the title, the artist (or progress) and the buttons now sit together, centred beside the cover or the video's frame, instead of the buttons dropping to the bottom with an empty gap above them; the buttons are centred under the text. For music and video alike.
 - **Home screen widgets:** two widgets in Samsung's style, like Garasu's, any size you like (the layout changes as you resize it, from a slim strip to a big card), with One UI's blurred wallpaper behind them:
