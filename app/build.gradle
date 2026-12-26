@@ -86,6 +86,8 @@ android {
     testOptions {
         // android.util.Log & co. return default values in JVM unit tests
         unitTests.returnDefaultValues = true
+        // The tracker's screens are opened for real (Robolectric), so a build that would crash isn't released
+        unitTests.includeAndroidResources = true
     }
     lint {
         disable 'MissingTranslation'
@@ -143,4 +145,5 @@ dependencies {
     implementation project(path: ':android-file-chooser')
     implementation fileTree(dir: "libs", include: ["lib-*.aar"])
     testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.16'
 }
