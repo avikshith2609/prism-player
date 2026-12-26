@@ -462,9 +462,9 @@ public final class AmbientLightView extends FrameLayout {
                 final float uneven = Math.min(h * BAR_UNEVEN, pair * 0.2f);
                 final boolean paired = Math.abs(topEdge - bottomEdge) <= 1f && topInside >= CRISP_DARK && bottomInside >= CRISP_DARK;
                 settle(TOP, Math.min(topEdge, pair + uneven) / h, bright && topInside >= CRISP, topEdge > pair + 0.5f,
-                        paired, topInside >= CRISP_DARK);
+                        paired, topInside >= 6f);
                 settle(BOTTOM, Math.min(bottomEdge, pair + uneven) / h, bright && bottomInside >= CRISP, bottomEdge > pair + 0.5f,
-                        paired, bottomInside >= CRISP_DARK);
+                        paired, bottomInside >= 6f);
             }
         }
         if (left < maxCols || right < maxCols) {
@@ -481,9 +481,9 @@ public final class AmbientLightView extends FrameLayout {
                 final float uneven = Math.min(w * BAR_UNEVEN, pair * 0.2f);
                 final boolean paired = Math.abs(leftEdge - rightEdge) <= 1f && leftInside >= CRISP_DARK && rightInside >= CRISP_DARK;
                 settle(LEFT, Math.min(leftEdge, pair + uneven) / w, bright && leftInside >= CRISP, leftEdge > pair + 0.5f,
-                        paired, leftInside >= CRISP_DARK);
+                        paired, leftInside >= 6f);
                 settle(RIGHT, Math.min(rightEdge, pair + uneven) / w, bright && rightInside >= CRISP, rightEdge > pair + 0.5f,
-                        paired, rightInside >= CRISP_DARK);
+                        paired, rightInside >= 6f);
             }
         }
         barsSeen = true;
