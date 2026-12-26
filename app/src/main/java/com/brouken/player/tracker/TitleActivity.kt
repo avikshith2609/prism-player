@@ -116,7 +116,7 @@ class TitleActivity : Activity() {
             window.setDecorFitsSystemWindows(false)
             val light = if (ui.night) 0 else WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
             // (the status bar is over the picture at first: light icons)
-            window.insetsController?.setSystemBarsAppearance(light, WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+            window.decorView.windowInsetsController?.setSystemBarsAppearance(light, WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
                 WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS)
         } else {
             @Suppress("DEPRECATION")
@@ -130,7 +130,7 @@ class TitleActivity : Activity() {
     private fun statusIcons(light: Boolean) {
         if (ui.night || light == lightStatus || Build.VERSION.SDK_INT < 30) return
         lightStatus = light
-        window.insetsController?.setSystemBarsAppearance(if (light) WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS else 0,
+        window.decorView.windowInsetsController?.setSystemBarsAppearance(if (light) WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS else 0,
             WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS)
     }
 
