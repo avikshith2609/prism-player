@@ -1,4 +1,5 @@
 ### What's new
+- **Nuvio episodes resume where you stopped, and ask:** opening an episode again from Nuvio while Prism Player was still in the background played on at once (from where Nuvio last heard, which can be behind), which also took the *Resume / Start over* question away. Now Prism Player uses where you actually stopped in it, and always asks first (per *Settings → A video you started before*).
 - **Widgets, from your notes:**
   - *Video widget with Prism Player:* a video playing in Prism Player (from Nuvio too) now shows a frame of it, as YouTube shows its thumbnail, refreshed every minute while it plays and as it pauses. An HDR video gets a Continue watching picture this way as well.
   - *A timeline for music too:* the Now playing widget shows how far into the song you are, with the time gone and the time left counting live next to it (the bar itself moves on every 20 seconds while something plays, not with the screen off). The video widget's timeline has the times too.

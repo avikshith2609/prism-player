@@ -7742,16 +7742,16 @@ public class PlayerActivity extends Activity {
         final boolean ownMemory = !apiAccess && !apiAccessPartial;
         final boolean appAsks = playlist != null && Boolean.TRUE.equals(playlist.askResume);
         if (!ownMemory && !appAsks) {
-            // Opened by another app (Nuvio): where it sent it to start, or else where this episode or
-            // film was left the last time it played here; asked about like any video (as set)
-            if (saved < 10_000) {
-                final String key = appResumeKey();
-                final long remembered = key != null ? AppResume.get(this, key) : 0L;
-                if (remembered < 10_000) {
-                    return;
-                }
+            // Opened by another app (Nuvio): where this episode or film was left the last time it played
+            // here (that's where you stopped: the app's own record can be older, as it only hears of it
+            // when the player closes), or else where the app sent it to start; asked about as set
+            final String key = appResumeKey();
+            final long remembered = key != null ? AppResume.get(this, key) : 0L;
+            if (remembered >= 10_000) {
                 saved = remembered;
                 mPrefs.updatePosition(remembered);
+            } else if (saved < 10_000) {
+                return;
             }
         } else if (saved < 10_000) {
             return;
@@ -7761,6 +7761,9 @@ public class PlayerActivity extends Activity {
         } else if ("ask".equals(mPrefs.resumeMode) || appAsks) {
             askResumeAt = saved;
             play = false;
+            // (not played on by itself either, as when the player was in the background playing: that
+            // took the question away at once, and it went on from where the app said)
+            restorePlayState = false;
         }
     }
 
