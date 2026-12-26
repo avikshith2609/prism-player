@@ -22,6 +22,12 @@
         android:maxSdkVersion="32" />
 
     <queries>
+        <!-- (the widgets open the app that's playing, or the one that opened a video) -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
         <intent>
             <action android:name="android.intent.action.OPEN_DOCUMENT" />
 

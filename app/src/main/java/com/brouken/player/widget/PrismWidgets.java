@@ -223,6 +223,8 @@ public final class PrismWidgets {
         static final int SMALL = 1;
         static final int WIDE = 2;
         static final int BIG = 3;
+        /** The cover fills the widget, with what's playing and the buttons over it (music, square-ish). */
+        static final int COVER = 4;
 
         final int type;
         final float artWidth;
@@ -252,6 +254,10 @@ public final class PrismWidgets {
                 final int buttons = rest >= 90f * scale + 142f ? 3 : rest >= 90f * scale + 50f ? 1 : 0;
                 return new Plan(STRIP, artWidth, artHeight, buttons, false, 1);
             }
+            // Square-ish, for music: the cover as large as the widget, the text and buttons over it
+            if (!wide && width >= 170f && height >= 170f && height <= width * 1.4f && width <= height * 1.4f) {
+                return new Plan(COVER, width, height, width >= 220f ? 3 : 1, false, 1);
+            }
             if (width < 190f) {
                 return new Plan(SMALL, width, height, 1, false, 2);
             }
@@ -267,17 +273,17 @@ public final class PrismWidgets {
                 if (text < 130f) {
                     return new Plan(SMALL, width, height, 1, false, 2);
                 }
-                return new Plan(WIDE, artWidth, artHeight, text >= 140f ? 3 : 1, height >= 140f * scale,
-                        height >= 170f * scale ? 2 : 1);
+                return new Plan(WIDE, artWidth, artHeight, text >= 140f ? 3 : 1, false,
+                        height >= 150f * scale ? 2 : 1);
             }
             float artWidth = width - 32f;
             float artHeight = artWidth / ratio;
-            final float most = height - 32f - 160f * scale;
+            final float most = height - 32f - 130f * scale;
             if (artHeight > most) {
                 artHeight = Math.max(60f, most);
                 artWidth = artHeight * ratio;
             }
-            return new Plan(BIG, artWidth, artHeight, 3, true, 2);
+            return new Plan(BIG, artWidth, artHeight, 3, false, 2);
         }
     }
 
@@ -330,9 +336,11 @@ public final class PrismWidgets {
             final Plan plan = Plan.of(kind == VIDEO, size.getWidth(), size.getHeight(), fontScale);
             final int layout = plan.type == Plan.STRIP ? R.layout.prism_widget_strip
                     : plan.type == Plan.SMALL ? R.layout.prism_widget_small
+                    : plan.type == Plan.COVER ? R.layout.prism_widget_cover
                     : plan.type == Plan.WIDE ? R.layout.prism_widget_wide : R.layout.prism_widget_big;
             final RemoteViews views = new RemoteViews(context.getPackageName(), layout);
-            final boolean small = plan.type == Plan.SMALL;
+            // (the picture fills the widget: white text and buttons over it, no background color)
+            final boolean small = plan.type == Plan.SMALL || plan.type == Plan.COVER;
             if (small) {
                 if (Build.VERSION.SDK_INT >= 31) {
                     // The picture is all there is to see. Its corners are rounded here: the launcher might
@@ -376,20 +384,8 @@ public final class PrismWidgets {
                 text(views, R.id.prism_widget_line, line, p -> p.secondary);
                 views.setInt(R.id.prism_widget_title, "setMaxLines", plan.titleLines);
             }
-            if (plan.source) {
-                views.setViewVisibility(R.id.prism_widget_source_row, View.VISIBLE);
-                if (now != null) {
-                    text(views, R.id.prism_widget_source, now.appName, p -> p.secondary);
-                    if (now.appIcon != null) {
-                        views.setImageViewBitmap(R.id.prism_widget_source_icon, now.appIcon);
-                    } else {
-                        views.setViewVisibility(R.id.prism_widget_source_icon, View.GONE);
-                    }
-                } else {
-                    text(views, R.id.prism_widget_source, context.getString(R.string.prism_widget_continue), p -> p.secondary);
-                    views.setImageViewResource(R.id.prism_widget_source_icon, R.mipmap.ic_launcher);
-                }
-            } else if (plan.type == Plan.WIDE || plan.type == Plan.BIG) {
+            // (no line with the app's name: what's playing says enough)
+            if (plan.type == Plan.WIDE || plan.type == Plan.BIG) {
                 views.setViewVisibility(R.id.prism_widget_source_row, View.GONE);
             }
 
@@ -416,7 +412,15 @@ public final class PrismWidgets {
             } else {
                 views.setOnClickPendingIntent(R.id.prism_widget_play, resume(entry));
             }
-            if (!small) {
+            if (plan.type == Plan.COVER) {
+                final boolean three = live && plan.buttons >= 3;
+                views.setViewVisibility(R.id.prism_widget_prev, three ? View.VISIBLE : View.GONE);
+                views.setViewVisibility(R.id.prism_widget_next, three ? View.VISIBLE : View.GONE);
+                if (three) {
+                    views.setOnClickPendingIntent(R.id.prism_widget_prev, action(MediaSessions.ACTION_PREVIOUS, pkg));
+                    views.setOnClickPendingIntent(R.id.prism_widget_next, action(MediaSessions.ACTION_NEXT, pkg));
+                }
+            } else if (!small) {
                 final int buttons = live ? plan.buttons : Math.min(1, plan.buttons);
                 views.setViewVisibility(R.id.prism_widget_controls, buttons == 0 ? View.GONE : View.VISIBLE);
                 views.setViewVisibility(R.id.prism_widget_prev, buttons >= 3 ? View.VISIBLE : View.GONE);
