@@ -563,9 +563,11 @@ class TrackerActivity : Activity() {
             return
         }
         searching = true
-        rebuild()
         val app = applicationContext
+        // What's in the library already first, and at once: it's what's looked for the most
         val mine = library(text, kind)
+        if (mine.isNotEmpty()) results = mine
+        rebuild()
         Library.net.execute {
             val found = try {
                 TrackerOnline.search(app, text, kind).map { Found(it.title, TrackerOnline.libraryId(it.title)) }
@@ -574,7 +576,6 @@ class TrackerActivity : Activity() {
             }
             main.post {
                 if (generation == searchGeneration && !isDestroyed) {
-                    // What's in the library already first: it's what's looked for the most, and it's sure
                     results = mine + found.filter { f -> f.libraryId == null || mine.none { it.libraryId == f.libraryId } }
                     searching = false
                     rebuild()
@@ -588,7 +589,7 @@ class TrackerActivity : Activity() {
         val s = snapshot ?: return emptyList()
         val titles = s.shows.map { it.entry.title } + s.movies.map { it.entry.title }
         return titles.asSequence().filter { ofKind(it, kind) || kind == TrackerOnline.Kind.TV && it.isShow }
-            .map { it to TrackerOnline.matches(text, it) }.filter { it.second >= 0.86 }
+            .map { it to TrackerOnline.matches(text, it) }.filter { it.second >= 0.84 }
             .sortedByDescending { it.second }.take(8).map { Found(it.first, it.first.id) }.toList()
     }
 

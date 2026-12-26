@@ -100,11 +100,14 @@ object Taste {
         val picks = sums.values.map { sum ->
             val c = sum.candidate
             val mine = tokens(c.title).mapNotNull { genres[it] ?: 0.0 }
-            val fits = if (mine.isEmpty()) 0.4 else mine.average()
+            val fits = if (mine.isEmpty()) 0.4 else (mine.average() + mine.max()) / 2
             // (few votes count less: towards an average title's)
             val rating = (c.votes * c.rating + 150 * 6.4) / (c.votes + 150)
             val good = ((rating - 4.5) / 4.0).coerceIn(0.05, 1.0)
-            Pick(c.title, sum.from.sortedByDescending { it.second }.map { it.first }.distinct().take(2), sum.score * (0.45 + 0.55 * fits) * good)
+            Pick(c.title, sum.from.sortedByDescending { it.second }.map { it.first }.distinct().take(2),
+                sum.score * (0.45 + 0.55 * fits) * good *
+                // (several of what they watched agree on it)
+                (1 + 0.15 * (sum.from.size - 1).coerceAtMost(4)))
         }.sortedByDescending { it.score }
         // No more than a few from the same one, so one show doesn't fill the page
         val per = HashMap<String, Int>()

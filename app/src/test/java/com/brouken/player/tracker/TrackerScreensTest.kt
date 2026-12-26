@@ -134,6 +134,7 @@ class TrackerScreensTest {
         // Named with a slip, and in the library: found with no database at all
         val field = all(activity).first { it is EditText } as EditText
         field.setText("latelys")
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(500))
         until { layout(activity); texts(activity).any { it.text.toString() == "Lately" } }
         dump("$name search/latelys", activity)
         click(activity, "More options")

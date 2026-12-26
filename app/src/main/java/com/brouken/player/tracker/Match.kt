@@ -34,8 +34,8 @@ object Match {
         if (b.containsAll(a)) return 0.84 + 0.1 * a.size / b.size
         val whole = alike(q, t)
         // (the start of a long title, typed with a slip)
-        val start = if (b.size > a.size && q.length >= 5) alike(q, b.take(a.size).joinToString(" ")) * 0.95 else 0.0
-        return maxOf(whole, start) * 0.96
+        val start = if (b.size > a.size && q.length >= 5) alike(q, b.take(a.size).joinToString(" ")) else 0.0
+        return maxOf(whole * 0.96, start * 0.95)
     }
 
     private fun alike(a: String, b: String): Double = 1.0 - distance(a, b).toDouble() / maxOf(a.length, b.length)
